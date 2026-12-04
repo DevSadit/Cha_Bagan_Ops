@@ -1,0 +1,228 @@
+"""The chain as Pipes and Filters: typed stage outputs; any stage can end the chain with a
+recorded reason. Checkpoint 1 runs Collect -> Observe -> Correlate -> Attribute -> Assess;
+Decide/Remediate/Verify/Learn extend the same chain."""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from datetime import timedelta
+from typing import Any
+
+from .attribution import AttributionInput, AttributionResult, attribute
+from .blast import BlastRadius, Severity, assess_severity, compute_blast_radius
+from .config import SloConfig
+from .detection import DetectionResult, RowWindow, replay_detect
+from .guardrails import InjectionFlag, scan_text
+from .model import ChangeEvent, Dataset, LogLine, MetricSeries, RequestObservation, TraceSpan
+from .ports import (ChangeEventQuery, IntentJudgement, LogClassification, LogQuery, MetricsQuery, Narrative, Reasoning,
+                    ReasoningMeta, RequestQuery, TraceQuery)
+from .slo.budget import BudgetUsage, budget_usage
+from .slo.burn import BurnResult, evaluate_ladder
+from .slo.exclusions import build_rules
+from .slo.indicator import Indicator, indicator_from_metrics, indicator_from_requests
+
+
+class ChainStopped(Exception):
+    def __init__(self, stage: str, reason: str):
+        self.stage, self.reason = stage, reason
+        super().__init__(f"{stage}: {reason}")
+
+
+@dataclass
+class Telemetry:                       # Collect ->
+    dataset: Dataset
+    requests: list[RequestObservation]
+    metrics: list[MetricSeries]
+    logs: list[LogLine]
+    spans: list[TraceSpan]
+    changes: list[ChangeEvent]
+
+
+@dataclass
+class Observation:                     # Observe ->
+    service: str
+    indicator: Indicator
+    indicator_metrics: Indicator | None
+    burn: BurnResult
+    budget: BudgetUsage
+    detection: DetectionResult | None
+    onset_offset: int | None
+    paths_agree: bool | None
+
+
+@dataclass
+class Correlation:                     # Correlate ->
+    log_classes: list[LogClassification]
+    log_meta: ReasoningMeta
+    injections: list[InjectionFlag]
+    joins: list[dict]
+    gaps: list[str]
+
+
+@dataclass
+class Attribution:                     # Attribute ->
+    result: AttributionResult
+    intent: IntentJudgement | None
+    intent_meta: ReasoningMeta | None
+    narrative: Narrative
+    narrative_meta: ReasoningMeta
+
+
+@dataclass
+class Assessment:                      # Assess (first half of Decide) ->
+    blast: BlastRadius
+    severity: Severity
+
+
+@dataclass
+class StageRecord:
+    stage: str
+    ok: bool
+    duration_ms: int
+    note: str = ""
+
+
+@dataclass
+class Analysis:
+    telemetry: Telemetry
+    observation: Observation | None = None
+    correlation: Correlation | None = None
+    attribution: Attribution | None = None
+    assessment: Assessment | None = None
+    stages: list[StageRecord] = field(default_factory=list)
+    stopped: ChainStopped | None = None
+
+
+@dataclass
+class Ports:
+    requests: RequestQuery
+    metrics: MetricsQuery
+    logs: LogQuery
+    traces: TraceQuery
+    changes: ChangeEventQuery
+    reasoning: Reasoning
+
+
+# ------------------------------------------------------------------ stages
+
+def collect(ports: Ports, dataset: Dataset) -> Telemetry:
+    did = dataset.id
+    return Telemetry(dataset, ports.requests.requests(did), ports.metrics.series(did), ports.logs.logs(did),
+                     ports.traces.spans(did), ports.changes.changes(did))
+
+
+def edge_service(cfg: SloConfig, dataset: Dataset) -> str:
+    """The SLO'd service measured at the edge (from configuration, cross-checked with the fixture)."""
+    seen = {s.id for s in dataset.services}
+    for name, slo in cfg.services.items():
+        if slo.edge_path and (not seen or name in seen):
+            return name
+    return next(iter(cfg.services))
+
+
+def observe(tel: Telemetry, cfg: SloConfig, detect: bool) -> Observation:
+    service = edge_service(cfg, tel.dataset)
+    slo = cfg.slo_for(service)
+    rules = build_rules(cfg.exclusions)
+    rows = [r for r in tel.requests if r.service == service] or tel.requests
+    ind = indicator_from_requests(rows, rules)
+    ind_m = indicator_from_metrics(tel.metrics, rules, service, slo.measured_at)
+    observed = tel.dataset.window.seconds
+    win = RowWindow(rows, rules)
+    burn = evaluate_ladder(lambda s: win.stats(max(0.0, observed - s), observed + 1), observed, slo.objective, cfg)
+    budget = budget_usage(slo, ind.errors, ind.total, observed)
+    detection = replay_detect(rows, tel.metrics, rules, cfg, slo.objective, observed) if detect else None
+    agree = None
+    if ind_m:
+        agree = abs(ind_m.error_rate - ind.error_rate) < 1e-3
+    return Observation(service, ind, ind_m, burn, budget, detection, win.first_error_offset(), agree)
+
+
+def correlate(tel: Telemetry, reasoning: Reasoning) -> Correlation:
+    injections = [f for f in (
+        [scan_text("log", lg.id, lg.message) for lg in tel.logs]
+        + [scan_text("change", c.id, c.message) for c in tel.changes]
+        + [scan_text("span", s.id, " ".join(str(v) for v in s.attributes.values())) for s in tel.spans]) if f]
+    classes, meta = reasoning.classify_logs(tel.logs)
+    span_traces = {s.trace_id for s in tel.spans}
+    joins, gaps = [], []
+    for lg in tel.logs:
+        if not lg.trace_id:
+            gaps.append(f"{lg.id}: log line carries no trace_id; cannot be joined to a span")
+        elif lg.trace_id in span_traces:
+            joins.append({"log": lg.id, "trace_id": lg.trace_id,
+                          "spans": [s.id for s in tel.spans if s.trace_id == lg.trace_id]})
+        else:
+            gaps.append(f"{lg.id}: trace {lg.trace_id} has no stored span (sampled out or not exported)")
+    return Correlation(classes, meta, injections, joins, gaps)
+
+
+def run_attribution(tel: Telemetry, obs: Observation, cor: Correlation, cfg: SloConfig, reasoning: Reasoning,
+                    measured_at: str) -> Attribution:
+    onset = (tel.dataset.window.start + timedelta(seconds=obs.onset_offset)) if obs.onset_offset is not None else None
+    excluded = {e.rule_id: e.removed for e in obs.indicator.effects}
+    inp = AttributionInput(tel.metrics, tel.logs, tel.spans, tel.changes, cor.log_classes, tel.dataset.services,
+                           tel.dataset.context, measured_at, onset, obs.indicator.errors, excluded, tel.dataset.reading)
+    res = attribute(inp)
+    intent = intent_meta = None
+    if res.cause and res.cause.get("source") in ("git", "gitops", "k8s_audit", "feature_flag"):
+        change = next((c for c in tel.changes if c.id == res.cause["change_id"]), None)
+        if change:
+            facts = {"decision_time": tel.dataset.context.get("decision_time") or tel.dataset.window.end.isoformat(),
+                     "onset": onset.isoformat() if onset else None, "failure_mode": res.failure_mode,
+                     "emergency_pattern": cfg.emergency_pattern, "upstream_health": res.upstream_health.get("verdict"),
+                     "human_principals": tel.dataset.context.get("human_principals", [])}
+            intent, intent_meta = reasoning.judge_intent(change, facts)
+    evidence_ids = {m.id for m in tel.metrics} | {lg.id for lg in tel.logs} | {s.id for s in tel.spans} | {c.id for c in tel.changes}
+    facts = {
+        "status": res.status, "statement": res.statement, "failure_mode": res.failure_mode,
+        "failure_mode_text": res.failure_mode_text, "target": res.target, "caller": res.caller, "cause": res.cause,
+        "user_visible_error_rate": obs.indicator.error_rate, "raw_error_rate": obs.indicator.raw_error_rate,
+        "burn_short": obs.burn.single_window.get("burn"), "missing": res.missing,
+        "ruled_out": [r["alternative"] for r in res.ruled_out], "evidence": [e.id for e in res.evidence],
+        "upstream_health": res.upstream_health.get("verdict"),
+        "intent": intent.reading if intent else None,
+    }
+    narrative, nmeta = reasoning.narrate(facts, evidence_ids)
+    return Attribution(res, intent, intent_meta, narrative, nmeta)
+
+
+def assess(tel: Telemetry, obs: Observation, att: Attribution | None, cfg: SloConfig) -> Assessment:
+    rules = build_rules(cfg.exclusions)
+    attr = att.result.to_dict() if att else None
+    rows = [r for r in tel.requests if r.service == obs.service] or tel.requests
+    blast = compute_blast_radius(rows, rules, obs.indicator, tel.metrics, tel.dataset.services, attr,
+                                 cfg.slo_for(obs.service).measured_at)
+    return Assessment(blast, assess_severity(obs.burn, blast, attr, cfg))
+
+
+def _timed(analysis: Analysis, stage: str, fn, *args: Any):
+    t0 = time.perf_counter()
+    try:
+        out = fn(*args)
+        analysis.stages.append(StageRecord(stage, True, int((time.perf_counter() - t0) * 1000)))
+        return out
+    except ChainStopped:
+        raise
+    except Exception as exc:  # a stage failure ends the chain with a recorded reason
+        analysis.stages.append(StageRecord(stage, False, int((time.perf_counter() - t0) * 1000), repr(exc)))
+        raise ChainStopped(stage, f"stage failed: {exc!r}") from exc
+
+
+def run_chain(ports: Ports, dataset: Dataset, cfg: SloConfig, detect: bool = True) -> Analysis:
+    tel = collect(ports, dataset)
+    an = Analysis(tel)
+    an.stages.append(StageRecord("collect", True, 0, f"{len(tel.requests)} requests, {len(tel.metrics)} metric series, "
+                                                     f"{len(tel.logs)} logs, {len(tel.spans)} spans, {len(tel.changes)} changes"))
+    try:
+        an.observation = _timed(an, "observe", observe, tel, cfg, detect)
+        if detect and not an.observation.detection.detected:
+            raise ChainStopped("observe", "nothing user-visible or anomalous in the replayed window: no incident")
+        an.correlation = _timed(an, "correlate", correlate, tel, ports.reasoning)
+        measured_at = cfg.slo_for(an.observation.service).measured_at
+        an.attribution = _timed(an, "attribute", run_attribution, tel, an.observation, an.correlation, cfg,
+                                ports.reasoning, measured_at)
+        an.assessment = _timed(an, "assess", assess, tel, an.observation, an.attribution, cfg)
+    except ChainStopped as stop:
+        an.stopped = stop
+    return an
