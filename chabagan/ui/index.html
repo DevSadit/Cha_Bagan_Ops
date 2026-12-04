@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHA-BAGAN OPS AI · Operator</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="leaf">◆</span> CHA-BAGAN OPS AI
+    <span class="sub">Kolapata Pay incident commander · Observe → Attribute</span>
+  </div>
+  <div class="top-right">
+    <span id="ready" class="pill">…</span>
+    <label class="who">Acting as
+      <input id="actor" value="sre-demo" size="12">
+      <select id="role">
+        <option value="sre">SRE on call</option>
+        <option value="platform_engineer">Platform engineer</option>
+        <option value="service_owner">Service owner</option>
+        <option value="engineering_manager">Engineering manager</option>
+      </select>
+    </label>
+    <span id="clock" class="muted"></span>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="side">
+    <section class="card">
+      <h3>Replay a fixture</h3>
+      <p class="muted small">Loading stores telemetry and detects nothing. Replaying streams it through the detector.</p>
+      <div class="row">
+        <select id="scenario"></select>
+        <select id="reading">
+          <option value="part1">Part I reading</option>
+          <option value="corrected">Corrected (§17)</option>
+        </select>
+      </div>
+      <div class="row">
+        <button id="btn-load" class="ghost">Load only</button>
+        <button id="btn-replay" class="primary">Load &amp; replay</button>
+      </div>
+      <div id="replay-msg" class="small"></div>
+      <details class="small"><summary>Loaded datasets</summary><div id="datasets"></div></details>
+    </section>
+
+    <section class="card">
+      <h3>Incidents <span id="inc-count" class="muted"></span></h3>
+      <div class="row small">
+        <select id="f-sev"><option value="">all severities</option><option>SEV-1</option><option>SEV-2</option><option>SEV-3</option><option>UNATTRIBUTED</option></select>
+        <select id="f-status"><option value="">all statuses</option>
+          <option>DETECTED</option><option>ATTRIBUTING</option><option>ATTRIBUTED</option><option>NEEDS_REVIEW</option>
+          <option>PLANNING</option><option>AWAITING_APPROVAL</option><option>EXECUTING</option><option>VERIFYING</option>
+          <option>RESOLVED</option><option>ESCALATED</option></select>
+      </div>
+      <ul id="incidents" class="inc-list"></ul>
+    </section>
+
+    <section class="card">
+      <h3>Error budget (30 days)</h3>
+      <div id="budget"></div>
+    </section>
+
+    <section class="card">
+      <h3>SLO configuration</h3>
+      <div id="slo-cfg" class="small"></div>
+      <div class="row">
+        <select id="objective">
+          <option value="0.999">99.9%</option><option value="0.995">99.5%</option>
+          <option value="0.99">99%</option><option value="0.9999">99.99%</option>
+        </select>
+        <button id="btn-objective" class="ghost">Apply &amp; recompute</button>
+      </div>
+      <button id="btn-reload" class="ghost small-btn">Reload config/slo.yaml &amp; recompute</button>
+      <div id="cfg-msg" class="small"></div>
+    </section>
+  </aside>
+
+  <section id="detail" class="detail">
+    <div class="empty">
+      <h2>No incident selected</h2>
+      <p>Pick a scenario on the left and press <b>Load &amp; replay</b>. Scenario A is the 02:01 pool collapse.</p>
+    </div>
+  </section>
+</main>
+
+<div id="modal" class="modal hidden">
+  <div class="modal-box">
+    <div class="modal-head"><b id="modal-title"></b><button id="modal-close" class="ghost">✕</button></div>
+    <div id="modal-body"></div>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
