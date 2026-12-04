@@ -1,0 +1,46 @@
+# CHA-BAGAN OPS AI - agent and adapter configuration (R15, R16, Section 19).
+# Guardrails are enforced by code; this file only supplies their limits.
+# Swapping an adapter here (e.g. reasoning.adapter: rules -> llm) needs no code change.
+
+adapters:
+  telemetry: fixture        # fixture (replayed fixtures held in the store) | prometheus (CP3)
+  store: sqlite             # sqlite | postgres (CP3)
+  clock: replay             # replay (decisions use the fixture's window end) | system
+  remediation: simulated    # simulated | git_pr (CP3)
+
+reasoning:
+  adapter: llm              # rules | llm | fault   (llm falls back to rules through a circuit breaker)
+  llm:
+    provider: ollama        # ollama | openai_compatible   (settings come from .env)
+    timeout_seconds: 20
+    breaker_failure_threshold: 2
+    breaker_reset_seconds: 60
+  fault_file: fixtures/agentic/llm-faults.json
+
+autonomy:
+  default: L1
+  per_action:
+    retry_with_backoff: L3
+    refresh: L3
+    circuit_break_single_route: L3
+    open_revert_pr: L1
+    roll_back: L2
+    quarantine: L2
+  kill_switch: false
+
+tools:
+  read: [query_metrics, query_logs, get_trace, list_changes, get_revision]
+  propose: [propose_attribution, propose_plan, ask_operator]
+  write: [open_revert_pr, apply_simulated_action]
+
+budgets:
+  max_agent_steps: 12
+  max_tool_calls: 30
+  max_tokens: 60000
+  max_wall_clock_seconds: 300
+  max_identical_plans: 2
+  max_actions_per_hour: 3
+
+approvals:
+  timeout_minutes: 10
+  on_timeout: escalate

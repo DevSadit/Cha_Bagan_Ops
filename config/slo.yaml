@@ -1,0 +1,66 @@
+# CHA-BAGAN OPS AI - SLO configuration (R1).
+# Everything the indicator, burn rate and tier decisions depend on lives here.
+# Change `objective` (e.g. 0.999 -> 0.99) and press "Reload config & recompute" in the UI
+# (or POST /slo/reload): every incident is recomputed from stored data, no re-ingest.
+
+services:
+  payments-api:
+    edge_path: true
+    measured_at: gateway-edge
+    objective: 0.999          # 99.9%
+    window_days: 30
+    budgeting_method: occurrences
+
+# Exclusion rules (Strategy + Specification). Each one is applied to BOTH paths:
+#   match   -> request rows (raw request observations)
+#   metric  -> metric series (labelled counters)
+exclusions:
+  - id: canary-route
+    enabled: true
+    description: "traffic on an active canary route"
+    match: { is_canary: true }
+    metric: { subtract_labels: { rollout: canary } }
+  - id: mesh-local-rate-limit
+    enabled: true
+    description: "requests shed by the mesh local rate limiter (429 / RL)"
+    match: { mesh_rejected: true }
+    metric: { subtract_labels: { status: "429" } }
+  - id: retried-attempt
+    enabled: true
+    description: "retried attempts of a request that already counts as failed"
+    match: { attempt_number_gt: 1 }
+    metric: { counter: envoy_cluster_upstream_rq_retry }   # edge counters already count a user request once
+
+# Multi-window multi-burn-rate ladder (fixed by the statement). A tier fires only
+# when its long AND short windows both burn at >= factor.
+burn_rate_ladder:
+  - { tier: 1, long: 1h,  short: 5m,  factor: 14.4, action: page }
+  - { tier: 2, long: 6h,  short: 30m, factor: 6,    action: page }
+  - { tier: 3, long: 1d,  short: 2h,  factor: 3,    action: ticket }
+  - { tier: 4, long: 3d,  short: 6h,  factor: 1,    action: ticket }
+
+# Part I fixtures hold only 5 minutes. A tier is evaluated only when its SHORT window is
+# covered by observed data; the part of the LONG window before the data is filled by:
+#   extrapolate   - the observed rate held for the whole long window (statement Appendix C)
+#   clean_prefill - the unobserved history had the same traffic and zero errors (Section 17 item 5)
+# Both values are always computed and shown; this setting picks the one that decides.
+long_window_fill: extrapolate
+
+detection:
+  evaluate_every_seconds: 60         # replay detector tick
+  min_requests_for_burn: 1000        # low-traffic guard: do not evaluate burn on fewer requests
+  min_user_visible_burn: 1.0         # user-visible burn >= this is an anomaly (budget burning faster than sustainable)
+  excluded_subset_failure_rate: 0.5  # a canary/shed subset failing at >= 50% is an anomaly even when users are fine
+  shed_rate: 0.10                    # >= 10% of edge requests shed by the limiter is an anomaly
+
+severity:
+  page_actions: [page]               # a firing tier with one of these actions -> SEV-1
+
+safety:
+  human_change_hold_minutes: 30
+  emergency_pattern: "^EMERGENCY-"
+
+timezone:
+  store: UTC
+  display_offset_hours: 6            # Bangladesh Standard Time
+  display_label: BST
