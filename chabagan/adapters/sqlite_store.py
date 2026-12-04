@@ -36,6 +36,15 @@ CREATE TABLE IF NOT EXISTS changes (dataset_id TEXT, id TEXT, source TEXT, repos
 CREATE TABLE IF NOT EXISTS incidents (
   id TEXT PRIMARY KEY, dataset_id TEXT, scenario TEXT, service TEXT, status TEXT, severity TEXT,
   created_at TEXT, updated_at TEXT, data_json TEXT);
+CREATE TABLE IF NOT EXISTS plans (
+  id TEXT PRIMARY KEY, incident_id TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, data_json TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS plans_incident ON plans(incident_id, created_at);
+CREATE TABLE IF NOT EXISTS actions (
+  id TEXT PRIMARY KEY, incident_id TEXT NOT NULL, plan_id TEXT, action_type TEXT NOT NULL, status TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, data_json TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS actions_incident ON actions(incident_id, created_at);
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  key TEXT PRIMARY KEY, request_hash TEXT NOT NULL, action_id TEXT, outcome_json TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, entity_id TEXT, event_type TEXT, actor TEXT, role TEXT,
   timestamp TEXT, note TEXT, before_json TEXT, after_json TEXT, data_json TEXT);

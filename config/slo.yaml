@@ -43,7 +43,9 @@ burn_rate_ladder:
 # covered by observed data; the part of the LONG window before the data is filled by:
 #   extrapolate   - the observed rate held for the whole long window (statement Appendix C)
 #   clean_prefill - the unobserved history had the same traffic and zero errors (Section 17 item 5)
-# Both values are always computed and shown; this setting picks the one that decides.
+# The CP1 plan expects Scenario A to page (SEV-1), so CP1 defaults to extrapolate. This is
+# an assumption, not an observed one-hour history. The UI also shows clean_prefill (11.8x for A);
+# selecting it makes A's one-hour burn fall below the 14.4x page threshold.
 long_window_fill: extrapolate
 
 detection:

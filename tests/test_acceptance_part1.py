@@ -36,19 +36,28 @@ def test_A_attribution_names_object_field_values_commit(app, cases):
     kinds = {e["kind"] for e in a["evidence"]}
     assert {"metric", "log", "span"} <= kinds
     assert a["failure_mode"] == "pool_overflow" and a["upstream_health"]["verdict"] == "healthy"
+    assert a["distinguishing_metric"]["name"] == "envoy_cluster_upstream_cx_overflow"
+    assert a["leading_indicator"]["name"] == "envoy_cluster_upstream_rq_pending_overflow"
+    assert any("Part I reading selected" in note for note in a["notes"])
     assert any("older revision" in r["reason"] for r in a["ruled_out"]), "older revision on the same object is ruled out"
     assert any("payments-api is broken" in r["alternative"] for r in a["ruled_out"]), "never names the caller's service"
     assert inc["severity"] == "SEV-1" and inc["page_threshold"]["factor"] == 14.4
     tier1 = inc["burn"]["tiers"][0]
-    assert tier1["firing"] and tier1["long_burn_clean_prefill"] == pytest.approx(11.83, abs=0.01)
+    assert inc["burn"]["long_window_fill"] == "extrapolate"
+    assert tier1["firing"]
+    assert tier1["long_burn"] == pytest.approx(142.0, rel=0.01)
+    assert tier1["long_burn_clean_prefill"] == pytest.approx(11.83, abs=0.01)
 
 
 def test_A_corrected_names_pending_requests_as_related(app):
     inc = replay(app, "A", "corrected")
+    a = inc["attribution"]
     c = inc["attribution"]["cause"]
     assert c["field"].endswith("maxConnections")
     assert any("http1MaxPendingRequests" in r["field"] for r in c["related_changes"])
-    assert inc["attribution"]["distinguishing_metric"]["name"] == "envoy_cluster_upstream_rq_pending_overflow"
+    assert a["distinguishing_metric"]["name"] == "envoy_cluster_upstream_rq_pending_overflow"
+    assert a["leading_indicator"]["name"] == "envoy_cluster_upstream_cx_overflow"
+    assert any("Corrected reading selected" in note for note in a["notes"])
 
 
 def test_B_canary_does_not_page_and_is_named(app):

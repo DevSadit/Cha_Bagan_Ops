@@ -60,6 +60,7 @@ chabagan/core/        domain core: stdlib only (architecture test + import-linte
 chabagan/adapters/    fixture ingest (anti-corruption layer), SQLite event store + telemetry,
                       reasoning: rules · llm (Ollama/OpenAI-compatible, circuit breaker) · fault
 chabagan/api/         FastAPI driving adapter (error body {"error","message","detail"})
+chabagan/worker/      CP1 package boundary; the separate outbox worker process is CP3
 chabagan/ui/          operator UI (vanilla JS, polling)
 ```
 
@@ -78,11 +79,14 @@ chabagan/ui/          operator UI (vanilla JS, polling)
   Known limitation: the rules intent reader cannot see that "tighten edge limiter for bot traffic" (scenario C) is deliberate — it reads it as `likely_mistake`.
 
 ## Assumptions we state
-- **Readings:** each replay chooses *Part I* or *corrected (Section 17)* fixtures; the UI labels which. For pool overflow we use the
-  corrected reading (pending_overflow counts the 503s; cx_overflow is the early signal) and show the Part I reading beside it.
+- **Readings:** each replay chooses *Part I* or *corrected (Section 17)* fixtures, and the UI labels the selected reading. For pool
+  overflow, Part I uses `upstream_cx_overflow` as the distinguishing pool-pressure signal and shows `upstream_rq_pending_overflow`
+  as a related counter. Corrected data treats `pending_overflow` as the UO 503 count and shows `cx_overflow` as the earlier signal.
 - **5-minute fixtures and long windows:** a tier is evaluated only when its *short* window is covered by data (so only tier 1 for
-  Part I). The unobserved part of the long window is filled by `long_window_fill` — `extrapolate` (default, statement Appendix C)
-  gives A 142× on 1 h; `clean_prefill` (Section 17 item 5) gives 11.8×. **Both are always shown.** Tiers 3–4 are ticket tiers.
+  Part I). The long window has no observed history. CP1 defaults to `extrapolate` to match the checkpoint plan's expected A page
+  (142× long and short, SEV-1); this is an explicit assumption, not measured one-hour data. `clean_prefill` (the requirements
+  document's Section 10 assumption) gives 11.8× on the one-hour window, below the 14.4× page threshold. The Alarm Rules view shows
+  the selected policy and both values. Selecting `clean_prefill` changes A's page result. Tiers 3–4 are ticket tiers.
 - **Severity:** SEV-1 = a page tier fires on the user-visible SLI; SEV-2 = confined to a subset (canary, one replica) or user-visible burn ≥ 1× below the page threshold; SEV-3 = anomaly with no user-visible burn. Report count never sets severity.
 - **Scenario D:** the failures are genuine ledger-service 503s; the retry change amplifies but does not cause them, so attribution
   declines and asks for review (correctable by an operator).
@@ -98,5 +102,5 @@ Fixtures, tools, stack and starter configs are copied from the organisers' repos
 
 ## Known limitations (CP1)
 - Planning, safety chain, approvals, execution, verification and closure are Checkpoint 2.
-- Live Prometheus/Loki/Tempo adapters, Postgres, two API instances behind nginx and the worker are Checkpoint 3.
+- Live Prometheus/Loki/Tempo adapters, Postgres, two API instances behind nginx and the separate worker process are Checkpoint 3.
 - Docker files are provided but were not exercised on the development machine (no Docker installed).

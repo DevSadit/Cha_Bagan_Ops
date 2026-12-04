@@ -407,18 +407,46 @@ def _pick_metrics(res: AttributionResult, inp: AttributionInput, mode: FailureMo
     if mode == FailureMode.POOL_OVERFLOW:
         pend = mm.get("envoy_cluster_upstream_rq_pending_overflow")
         cx = mm.get("envoy_cluster_upstream_cx_overflow")
-        if pend:
-            res.distinguishing_metric = md(pend, "counts the 503s (flag UO) rejected in the caller's sidecar because the pending-request limit is reached "
-                                                 "(corrected reading, Section 17 item 2)")
-        if cx:
-            why = "connection-pool limit reached; fires first and only queues (the early signal)"
+        if inp.reading == "corrected":
             if pend:
-                res.leading_indicator = md(cx, why)
-            else:
-                res.distinguishing_metric = md(cx, why)
-        if pend and cx:
-            res.notes.append("Part I reading: upstream_cx_overflow is the distinguishing metric and upstream_rq_pending_overflow its "
-                             "leading indicator. We use the corrected reading (Section 17 items 2-3): pending_overflow counts the 503s.")
+                res.distinguishing_metric = md(
+                    pend,
+                    "counts the 503s (flag UO) rejected in the caller's sidecar because the pending-request limit is reached "
+                    "(corrected reading, Section 17 item 2)",
+                )
+                if cx:
+                    res.leading_indicator = md(
+                        cx, "connection-pool limit reached; fires first and signals pool pressure (corrected reading)"
+                    )
+            elif cx:
+                res.distinguishing_metric = md(
+                    cx, "only available pool-overflow counter; pending-overflow is absent"
+                )
+            if pend and cx:
+                res.notes.append(
+                    "Corrected reading selected: upstream_rq_pending_overflow counts the UO 503s; "
+                    "upstream_cx_overflow is the earlier pool-pressure signal. Part I treats cx_overflow as distinguishing."
+                )
+        else:
+            if cx:
+                res.distinguishing_metric = md(
+                    cx, "connection-pool limit reached; distinguishing pool-pressure signal (Part I reading)"
+                )
+            if pend:
+                res.leading_indicator = md(
+                    pend,
+                    "related pending-request overflow counter; the corrected reading interprets it as the UO 503 count",
+                )
+            if cx and pend:
+                res.notes.append(
+                    "Part I reading selected: upstream_cx_overflow distinguishes the pool failure; "
+                    "upstream_rq_pending_overflow is the related counter. The corrected reading treats pending_overflow as the UO 503 count."
+                )
+        if not res.distinguishing_metric and pend:
+            res.distinguishing_metric = md(
+                pend, "only available pool-overflow counter; upstream_cx_overflow is absent"
+            )
+            res.notes.append("upstream_cx_overflow is absent; the available pending-overflow counter is shown as a fallback.")
         if not pend and not cx:
             res.notes.append("pool-overflow counters absent (proxy stats may be trimmed); mode inferred from response flag UO")
     elif mode == FailureMode.RATE_LIMITED:

@@ -68,6 +68,27 @@ def test_objective_change_recomputes_from_stored_data(app, tmp_path):
     assert [h for h in out["history"] if h["event_type"] == "indicator_computed"][-1]["before"]["objective"] == 0.999
 
 
+def test_clean_prefill_recomputes_the_long_window_page_decision(app, tmp_path):
+    import shutil
+
+    inc = replay(app, "A")
+    cfg = tmp_path / "slo.yaml"
+    shutil.copy(app.config.slo_path, cfg)
+    cfg.write_text(cfg.read_text(encoding="utf-8").replace(
+        "long_window_fill: extrapolate", "long_window_fill: clean_prefill"
+    ), encoding="utf-8")
+    app.config.slo_path = cfg
+    app.config.reload()
+
+    out = app.service.recompute(inc["id"])
+    tier1 = out["burn"]["tiers"][0]
+    assert out["burn"]["long_window_fill"] == "clean_prefill"
+    assert tier1["long_burn"] == pytest.approx(11.83, abs=0.01)
+    assert tier1["short_burn"] == pytest.approx(142.0, rel=0.01)
+    assert not tier1["firing"]
+    assert out["severity"] == "SEV-2"
+
+
 def test_budget_persists_across_restart(tmp_path):
     from chabagan.bootstrap import build
     db = str(tmp_path / "p.db")
