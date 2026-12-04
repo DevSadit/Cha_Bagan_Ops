@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+data/
+*.db
+*.db-wal
+*.db-shm
+.pytest_cache/
+.ruff_cache/
+.import_linter_cache/
+.vscode/
+.idea/
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,35 @@
+[project]
+name = "cha-bagan-ops"
+version = "0.1.0"
+description = "Agentic AI incident commander for the Kolapata Pay service mesh (AI Builders Hackathon 2026)"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 140
+target-version = "py311"
+extend-exclude = ["vendor", "fixtures", ".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501", "I001"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.importlinter]
+root_package = "chabagan"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Hexagonal: the domain core never imports adapters, the API or the composition root"
+type = "forbidden"
+source_modules = ["chabagan.core"]
+forbidden_modules = ["chabagan.adapters", "chabagan.api", "chabagan.bootstrap"]
+
+[[tool.importlinter.contracts]]
+name = "Hexagonal: the core imports no framework, driver, HTTP client, LLM SDK or YAML library"
+type = "forbidden"
+source_modules = ["chabagan.core"]
+forbidden_modules = ["fastapi", "pydantic", "yaml", "httpx", "uvicorn", "starlette"]
+allow_indirect_imports = true
