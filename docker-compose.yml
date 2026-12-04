@@ -1,0 +1,12 @@
+# Checkpoint 1: one API instance on a persistent volume. CP3 adds Postgres, a second instance, nginx and the worker.
+services:
+  api:
+    build: .
+    ports: ["8000:8000"]
+    env_file:
+      - path: .env
+        required: false   # works without a .env (rules fallback)
+    environment: { INSTANCE_ID: api-1, DATABASE_PATH: /data/platform.db }
+    volumes: ["platform-data:/data"]
+volumes:
+  platform-data:
