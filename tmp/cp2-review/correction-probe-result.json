@@ -1,0 +1,23 @@
+{
+  "probe": "correct_G_same_cause",
+  "original_repository": "infra/mesh",
+  "corrected_repository": null,
+  "self_heal_guard": {
+    "guard": "self_heal_owner",
+    "verdict": "n/a",
+    "reason": "object is not GitOps-managed",
+    "facts": {}
+  },
+  "execution": 201,
+  "effects": 1,
+  "outcome": {
+    "target": "DestinationRule/ledger-service",
+    "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+    "before": "20",
+    "after": "200",
+    "applied_at": "2026-12-04T16:51:56.503711+00:00",
+    "simulated": true,
+    "replayed": false,
+    "action_id": "PLAN-0001-A1"
+  }
+}

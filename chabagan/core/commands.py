@@ -6,16 +6,18 @@ is kept apart from decision state (what a human decided)."""
 from __future__ import annotations
 
 from dataclasses import asdict
+from datetime import timedelta
 from typing import Any, Callable
 
-from .config import SloConfig
+from .config import AgentConfig, SloConfig
 from .events import event
 from .lifecycle import IncidentState, InvalidTransition, Status
 from .model import Dataset
 from .pipeline import Analysis, Ports, assess, observe, run_chain, collect
-from .ports import AuditStore, Clock, Notification, TelemetryIngest
+from .ports import AuditStore, Clock, Notification, Remediation, TelemetryIngest
 from .slo.budget import remaining_fraction
-from .timeutil import to_iso
+from .timeutil import to_iso, parse_ts
+from .workflow import WorkflowMixin
 
 PLATFORM = ("cha-bagan-ops", "platform")
 
@@ -39,6 +41,10 @@ class Conflict(DomainError):
     status, code = 409, "CONFLICT"
 
 
+class Forbidden(DomainError):
+    status, code = 403, "FORBIDDEN"
+
+
 class Invalid(DomainError):
     status, code = 422, "INVALID_INPUT"
 
@@ -50,16 +56,29 @@ class Unavailable(DomainError):
 ROLES = {"sre", "platform_engineer", "service_owner", "engineering_manager"}
 
 
-class IncidentService:
+class IncidentService(WorkflowMixin):
+    NotFound, Conflict, Invalid, Forbidden, Unavailable = NotFound, Conflict, Invalid, Forbidden, Unavailable
+
     def __init__(self, store: AuditStore, ingest: TelemetryIngest, ports: Ports, clock: Clock, audit_clock: Clock,
-                 notifier: Notification, config_provider: Callable[[], SloConfig]):
+                 notifier: Notification, config_provider: Callable[[], SloConfig], remediation: Remediation,
+                 agent_config_provider: Callable[[], AgentConfig]):
         self.store, self.ingest, self.ports = store, ingest, ports
         self.clock, self.audit_clock, self.notifier = clock, audit_clock, notifier
-        self._config = config_provider
+        self._config, self._agent_config = config_provider, agent_config_provider
+        self.remediation = remediation
 
     @property
     def cfg(self) -> SloConfig:
         return self._config()
+
+    @property
+    def agent_cfg(self) -> AgentConfig:
+        return self._agent_config()
+
+    # thin method aliases used by the workflow mixin
+    _check_actor = staticmethod(lambda actor, role: _check_actor(actor, role))
+    _strip = staticmethod(lambda inc: _strip(inc))
+    _summary = staticmethod(lambda inc: _summary(inc))
 
     # ---------------------------------------------------------------- datasets
     def scenarios(self) -> list[dict]:
@@ -79,18 +98,35 @@ class IncidentService:
         return bundle.dataset
 
     def replay(self, dataset_id: str, actor: str = "sre-demo", role: str = "sre") -> dict:
+        """Evaluate every configured edge SLO, preserving the primary response for older clients."""
+        self._dataset(dataset_id)
+        results = [self._replay_service(dataset_id, name, actor, role)
+                   for name, slo in self.cfg.services.items() if slo.edge_path]
+        if not results:
+            return dict(dataset_id=dataset_id, incident_id=None, detected=False, reason='no configured edge SLOs', services=[])
+        primary = next((r for r in results if r['detected']), results[0])
+        return primary | {'services': results, 'incident_ids': [r['incident_id'] for r in results if r.get('incident_id')]}
+
+    def _replay_service(self, dataset_id: str, service: str, actor: str, role: str) -> dict:
         ds = self._dataset(dataset_id)
-        analysis = run_chain(self.ports, ds, self.cfg, detect=True)
+        existing = next((r for r in self.store.list_incidents() if r['dataset_id'] == dataset_id and r['service'] == service), None)
+        if existing:
+            inc = self.incident(existing['id'])
+            return dict(dataset_id=dataset_id, service=service, incident_id=inc['id'], detected=True,
+                        replayed=True, status=inc['status'], severity=inc['severity'], detection=inc['detection'])
+        if hasattr(self.ports.reasoning, 'begin_budget'):
+            self.ports.reasoning.begin_budget(self.agent_cfg.max_tokens, self.agent_cfg.max_wall_clock_seconds)
+        analysis = run_chain(self.ports, ds, self.cfg, detect=True, service=service)
         self.store.mark_dataset(ds.id, "replayed")
         det = analysis.observation.detection.to_dict() if analysis.observation and analysis.observation.detection else None
         if analysis.observation is None or not analysis.observation.detection.detected:
             note = analysis.stopped.reason if analysis.stopped else "no anomaly"
             self.store.commit(None, [event("replay_completed", ds.id, actor, role, self.audit_clock.now(), note,
                                            data={"detection": det})])
-            return {"dataset_id": ds.id, "incident_id": None, "detected": False, "reason": note, "detection": det,
+            return {"dataset_id": ds.id, "service": service, "incident_id": None, "detected": False, "reason": note, "detection": det,
                     "indicator": analysis.observation.indicator.to_dict() if analysis.observation else None}
         incident = self._open_incident(ds, analysis, actor, role)
-        return {"dataset_id": ds.id, "incident_id": incident["id"], "detected": True,
+        return {"dataset_id": ds.id, "service": service, "incident_id": incident["id"], "detected": True,
                 "status": incident["status"], "severity": incident["severity"], "detection": det}
 
     # ---------------------------------------------------------------- incident creation
@@ -137,12 +173,17 @@ class IncidentService:
             inc["attribution"] = att.result.to_dict()
             inc["intent"] = asdict(att.intent) if att.intent else None
             inc["narrative"] = asdict(att.narrative)
+            inc['trace_interpretation'] = asdict(att.trace_interpretation) if att.trace_interpretation else None
             inc["ai"] = {"logs": asdict(an.correlation.log_meta) if an.correlation else None,
                          "intent": asdict(att.intent_meta) if att.intent_meta else None,
-                         "narrative": asdict(att.narrative_meta)}
-            for meta in (att.intent_meta, att.narrative_meta):
+                         "narrative": asdict(att.narrative_meta),
+                         'trace': asdict(att.trace_meta) if att.trace_meta else None}
+            for meta in (att.intent_meta, att.trace_meta, att.narrative_meta):
                 if meta and meta.manual_review and "ai_unavailable" not in inc["review_flags"]:
                     inc["review_flags"].append("ai_unavailable")
+                if meta:
+                    events.append(event('ai_processing', iid, f'reasoning:{meta.adapter}', 'agent', now(),
+                                        _ai_note('semantic reasoning', meta), data=asdict(meta)))
             r = att.result
             if r.status == "attributed":
                 c = r.cause
@@ -200,12 +241,32 @@ class IncidentService:
 
     def _finalise_budget(self, inc: dict) -> None:
         slo = self.cfg.slo_for(inc["service"])
-        rows = [(r["errors"], r["total"], r["observed_seconds"]) for r in self.store.budget_ledger(inc["service"])
-                if r["incident_id"] != inc["id"]]
+        rows = [(r["errors"], r["total"], r["observed_seconds"]) for r in self._budget_rows(inc["service"])
+                if r["incident_id"] != inc["id"] and
+                (r.get('window_start'), r.get('window_end')) != (inc['window']['start'], inc['window']['end'])]
         rows.append((inc["indicator"]["errors"], inc["indicator"]["total"], _observed_seconds(inc)))
         consumed, remaining = remaining_fraction(slo, rows)
         inc["error_budget_remaining"] = remaining
         inc["error_budget_consumed_all"] = consumed
+
+    def _budget_rows(self, service: str) -> list[dict]:
+        rows = self.store.budget_ledger(service)
+        if not rows:
+            return []
+        # Replay time is the latest measured window; wall-clock mode uses actual UTC time.
+        reference = max(parse_ts(r['window_end']) for r in rows)
+        if getattr(self.clock, 'name', '') != 'replay':
+            reference = self.audit_clock.now()
+        cutoff = reference - timedelta(days=self.cfg.slo_for(service).window_days)
+        result = []
+        for row in rows:
+            start, end = parse_ts(row['window_start']), parse_ts(row['window_end'])
+            seconds = max(0, (min(end, reference) - max(start, cutoff)).total_seconds())
+            if seconds:
+                fraction = seconds / (end - start).total_seconds()
+                result.append(row | {'errors': row['errors'] * fraction, 'total': row['total'] * fraction,
+                                     'observed_seconds': seconds})
+        return result
 
     # ---------------------------------------------------------------- queries
     def incident(self, iid: str) -> dict:
@@ -215,9 +276,17 @@ class IncidentService:
         inc["history"] = self.store.history(iid)
         if inc.get("service") in self.cfg.services:   # remaining budget is live: later incidents consume it too
             slo = self.cfg.slo_for(inc["service"])
-            ledger = [(r["errors"], r["total"], r["observed_seconds"]) for r in self.store.budget_ledger(inc["service"])]
+            ledger = [(r["errors"], r["total"], r["observed_seconds"]) for r in self._budget_rows(inc["service"])]
             inc["error_budget_consumed_all"], inc["error_budget_remaining"] = remaining_fraction(slo, ledger)
         inc["allowed_transitions"] = sorted(s.value for s in IncidentState(inc["status"]).allowed())
+        ds = self.store.get_dataset(inc["dataset_id"])
+        if ds:
+            inc["monitored"] = self.monitored_status(ds.id)
+            inc["dataset_context"] = {k: ds.context.get(k) for k in ("controllers", "human_principals", "remediation_attempt",
+                                                                      "decision_time") if ds.context.get(k) is not None}
+        inc["kill_switch"] = self.kill_switch()
+        if inc.get("plan") and inc["status"] not in ("RESOLVED",):
+            self._refresh_safety(inc)        # kill switch / autonomy changes show at once (never persisted here)
         return inc
 
     def incidents(self, **filters: Any) -> list[dict]:
@@ -226,7 +295,7 @@ class IncidentService:
     def budget_overview(self) -> list[dict]:
         out = []
         for name, slo in self.cfg.services.items():
-            ledger = self.store.budget_ledger(name)
+            ledger = self._budget_rows(name)
             consumed, remaining = remaining_fraction(slo, [(r["errors"], r["total"], r["observed_seconds"]) for r in ledger])
             out.append({"service": name, "objective": slo.objective, "window_days": slo.window_days,
                         "consumed": consumed, "remaining": remaining,
@@ -304,9 +373,22 @@ class IncidentService:
             raise NotFound(f"change event {ce!r} is not in this incident's change history",
                            "unknown identifiers are never mapped to a valid one; pick a commit sha or revision id from GET /revisions")
         c = changes.get(ce) or by_sha[ce]
-        return {**corr, "object": f"{corr['object_kind']}/{corr['object_name']}", "change_id": c.id,
-                "commit_sha": c.commit_sha, "author": c.author, "committed_at": to_iso(c.committed_at),
-                "message": c.message, "is_emergency": c.is_emergency, "source": c.source, "related_changes": []}
+        supplied = (corr["object_kind"], corr["object_name"], corr["field"], corr["previous_value"], corr["current_value"])
+        recorded = (c.object_kind, c.object_name, c.field, c.previous_value, c.current_value)
+        if supplied != recorded:
+            raise Invalid("correction does not match the selected change record",
+                          f"expected {c.object_ref} {c.field} {c.previous_value} -> {c.current_value}; "
+                          "choose a matching record or leave the incident for review")
+        return {**corr, "object": c.object_ref, "object_kind": c.object_kind, "object_name": c.object_name,
+                "field": c.field, "previous_value": c.previous_value, "current_value": c.current_value,
+                "change_id": c.id, "commit_sha": c.commit_sha, "author": c.author,
+                "committed_at": to_iso(c.committed_at), "message": c.message, "is_emergency": c.is_emergency,
+                "repository": c.repository, "path": c.path,
+                "merged_at": to_iso(c.merged_at), "synced_at": to_iso(c.synced_at),
+                "source": c.source, "related_changes": [
+                    {"id": x.id, "field": x.field, "previous_value": x.previous_value, "current_value": x.current_value}
+                    for x in changes.values() if x.id != c.id and c.commit_sha and x.commit_sha == c.commit_sha
+                    and x.object_ref == c.object_ref]}
 
     # ---------------------------------------------------------------- config recompute
     def recompute_all(self, actor: str = "cha-bagan-ops", role: str = "platform") -> list[dict]:
@@ -319,7 +401,7 @@ class IncidentService:
         inc = self.incident(iid)
         ds = self._dataset(inc["dataset_id"])
         tel = collect(self.ports, ds)
-        obs = observe(tel, self.cfg, detect=False)
+        obs = observe(tel, self.cfg, detect=False, service=inc['service'])
         before = _indicator_digest(inc)
         sev_before = inc.get("severity")
         self._apply_observation(inc, obs)
@@ -406,5 +488,11 @@ def _summary(inc: dict) -> str:
     ind = inc["indicator"]
     head = f"{inc.get('severity') or '?'} {inc['service']}: {ind['error_rate']:.2%} user-visible ({ind['raw_error_rate']:.1%} raw)"
     if c and a.get("status") == "attributed":
-        return f"{head}; {a.get('statement')} {c['object']} {c['field'].split('.')[-1]} {c['previous_value']} -> {c['current_value']} ({c['change_event']})"
-    return f"{head}; {a.get('failure_mode', 'unknown')} - attribution declined, review requested"
+        s = f"{head}; {a.get('statement')} {c['object']} {c['field'].split('.')[-1]} {c['previous_value']} -> {c['current_value']} ({c['change_event']})"
+    else:
+        s = f"{head}; {a.get('failure_mode', 'unknown')} - attribution declined, review requested"
+    if inc.get("status") == "ESCALATED" and inc.get("escalation"):
+        s += f" | escalated: {inc['escalation']['reason'][:120]}"
+    elif inc.get("status") == "RESOLVED":
+        s += " | resolved after verified recovery"
+    return s

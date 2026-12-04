@@ -11,7 +11,7 @@ from typing import Any
 
 import yaml
 
-from ..core.config import SloConfig
+from ..core.config import AgentConfig, SloConfig
 from ..core.model import Dataset
 from ..core.timeutil import parse_ts
 
@@ -69,7 +69,14 @@ class ConfigSource:
         with self._lock:
             raw = yaml.safe_load(self.slo_path.read_text(encoding="utf-8")) or {}
             self._slo = SloConfig.from_dict(raw)
+            agent = self.agent()
+            if os.environ.get("AGENT_STEP_DELAY_SECONDS"):          # tests and scripted demos run without pauses
+                agent.setdefault("agent", {})["step_delay_seconds"] = float(os.environ["AGENT_STEP_DELAY_SECONDS"])
+            self._agent = AgentConfig.from_dict(agent)
             return self._slo
+
+    def agent_config(self) -> AgentConfig:
+        return self._agent
 
     def slo(self) -> SloConfig:
         return self._slo  # type: ignore[return-value]

@@ -11,6 +11,10 @@ from typing import Any
 from ..core.model import ChangeEvent, Dataset, LogLine, MetricSeries, RequestObservation, ServiceInfo, TraceSpan, Window
 from ..core.ports import FixtureBundle
 from ..core.timeutil import parse_ts
+from .advanced_fixtures import AdvancedIngest
+
+# Part II scenarios wired into the Checkpoint 2 chain (the rest of I-P arrive with R7-R10 in Checkpoint 3)
+CP2_ADVANCED = ("Q",)
 
 _LOG_CORE = {"id", "timestamp", "service", "level", "message", "trace_id"}
 
@@ -18,6 +22,7 @@ _LOG_CORE = {"id", "timestamp", "service", "level", "message", "trace_id"}
 class FixtureIngest:
     def __init__(self, root: Path):
         self.root = Path(root)
+        self.advanced = AdvancedIngest(self.root)
 
     def _path(self, scenario: str, reading: str) -> Path:
         folder = self.root / "corrected" if reading == "corrected" else self.root
@@ -29,10 +34,17 @@ class FixtureIngest:
         for s in index.get("scenarios", []):
             out.append({"id": s["id"], "title": s["title"], "requirements": s.get("requirements", []),
                         "decisions": s.get("decisions", []), "counts": s.get("counts", {}),
-                        "corrected_available": self._path(s["id"], "corrected").exists()})
+                        "corrected_available": self._path(s["id"], "corrected").exists(), "part": "I"})
+        for s in self.advanced.index():
+            if s["id"] in CP2_ADVANCED:
+                out.append({"id": s["id"], "title": s["title"], "requirements": ["R2", "R15", "R16"], "decisions": ["D2"],
+                            "counts": s.get("counts", {}), "corrected_available": False, "part": "II",
+                            "note": "Part II format: last 5 minutes of the 72 h counters, OTLP traces/logs, change events"})
         return out
 
     def load(self, scenario: str, reading: str, dataset_id: str) -> FixtureBundle:
+        if scenario in CP2_ADVANCED:
+            return self.advanced.load(scenario, dataset_id)
         path = self._path(scenario, reading)
         if not path.exists():
             raise FileNotFoundError(f"fixture not found: {path.name} ({reading})")

@@ -1,0 +1,61 @@
+[
+  {
+    "probe": "same_dataset_replayed_twice",
+    "dataset": "DS-0001",
+    "incidents": [
+      "INC-0001",
+      "INC-0002"
+    ],
+    "budget_before": 0.01643518518518517,
+    "budget_after": 0.03287037037037034,
+    "charged_failures": 8520
+  },
+  {
+    "probe": "corrected_A_small_edit_verification",
+    "related_changes": [
+      {
+        "id": "CFG-014b",
+        "field": "trafficPolicy.connectionPool.http.http1MaxPendingRequests",
+        "previous_value": "1024",
+        "current_value": "10",
+        "note": "same commit; per Section 17 item 3 this is the limit that turns queueing into fast 503 UO"
+      }
+    ],
+    "executed_fields": [
+      "trafficPolicy.connectionPool.tcp.maxConnections"
+    ],
+    "verification": {
+      "recovered": true,
+      "cause_removed": true,
+      "symptom_resolved": true,
+      "before": {
+        "errors": 4260,
+        "total": 30000,
+        "error_rate": 0.142,
+        "burn": 141.99999999999986
+      },
+      "after": {
+        "errors": 0,
+        "total": 30000,
+        "error_rate": 0.0,
+        "burn": 0.0
+      },
+      "target_burn": 1.0,
+      "explained_errors": 4260,
+      "unexplained_errors": 0,
+      "reason": "indicator recovered: user-visible error rate 14.20% -> 0.00% (burn 142.0x -> 0.0x, target <= 1x)",
+      "simulated": true,
+      "checks": [
+        "cause removed (operator-edited value): DestinationRule/ledger-service trafficPolicy.connectionPool.tcp.maxConnections is live at 21, away from the bad 20 toward the last known-good 200; assumed sufficient in the simulated window"
+      ],
+      "at": "2026-12-04T16:53:48.661351+00:00",
+      "by": {
+        "actor": "cha-bagan-ops",
+        "role": "platform"
+      },
+      "actions": [
+        "PLAN-0001-A1"
+      ]
+    }
+  }
+]

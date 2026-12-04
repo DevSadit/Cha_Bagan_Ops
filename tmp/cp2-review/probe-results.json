@@ -1,0 +1,112 @@
+[
+  {
+    "probe": "default_model",
+    "result": {
+      "adapters": {
+        "telemetry": "fixture (replayed fixtures in the store)",
+        "store": "sqlite (C:\\Users\\deveh\\OneDrive\\Desktop\\Cha_Bagan_ops\\tmp\\cp2-review\\default-model-706f6d5211c5460e96a8281eade4b40a.db)",
+        "reasoning": "llm -> rules fallback (circuit breaker) [ollama: no model set]",
+        "clock": "replay",
+        "remediation": "simulated cluster (no real cluster is touched)"
+      },
+      "review_flags": [
+        "ai_unavailable"
+      ],
+      "status": "ATTRIBUTED",
+      "ai_events": [
+        "log classification: rules (fallback from llm) unavailable (no model configured (set LLM_MODEL in .env)); rules fallback used, record flagged for manual review"
+      ]
+    }
+  },
+  {
+    "probe": "approved_L2_agent",
+    "result": {
+      "status": "AWAITING_APPROVAL",
+      "action_status": "approved",
+      "effects": 0,
+      "direct_agent_execute": {
+        "error": "APPROVAL_REQUIRED",
+        "message": "the agent may run only actions every guard allows",
+        "detail": "a human must execute approved actions"
+      },
+      "last_agent_step": "question for the operator: Approve 'roll_back' on DestinationRule/ledger-service-canary? held by autonomy: L2 (act with approval) - config autonomy.per_action.roll_back"
+    }
+  },
+  {
+    "probe": "L0_proposes_plan",
+    "result": {
+      "status": "AWAITING_APPROVAL",
+      "has_plan": true,
+      "tool_calls": [
+        "query_metrics",
+        "list_changes",
+        "propose_attribution",
+        "propose_plan",
+        "propose_plan",
+        "propose_plan",
+        "ask_operator"
+      ]
+    }
+  },
+  {
+    "probe": "budget_before_planning",
+    "result": {
+      "status": "ATTRIBUTED",
+      "escalation": null,
+      "last_step": "agent stopped: step budget reached (2 steps)"
+    }
+  },
+  {
+    "probe": "unknown_incident_in_model_output",
+    "result": {
+      "status": "VERIFYING",
+      "effects": 1,
+      "guardrails": [
+        {
+          "guardrail": "output",
+          "verdict": "flag",
+          "reason": "model named incident 'INC-NONEXISTENT'; ignored - the agent is scoped to INC-0001 and never maps unknown IDs"
+        }
+      ]
+    }
+  },
+  {
+    "probe": "approval_timeout_in_PLANNING",
+    "result": {
+      "status": "PLANNING",
+      "escalated_after_11_minutes": [],
+      "pending": [
+        "PLAN-0001-A2",
+        "PLAN-0001-A3"
+      ]
+    }
+  },
+  {
+    "probe": "replay_superseded_plan",
+    "result": {
+      "old_plan": "PLAN-0001",
+      "new_plan": "PLAN-0002",
+      "replay": {
+        "status_code": 404,
+        "error": "NOT_FOUND",
+        "message": "plan 'PLAN-0001' not found on incident INC-0001"
+      }
+    }
+  },
+  {
+    "probe": "concurrent_hourly_budget",
+    "result": {
+      "configured_limit": 1,
+      "executed_actions": 2,
+      "effects": 2,
+      "outcomes": [
+        {
+          "status": 201
+        },
+        {
+          "status": 201
+        }
+      ]
+    }
+  }
+]

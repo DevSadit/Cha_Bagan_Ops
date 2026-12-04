@@ -58,9 +58,25 @@ detection:
 severity:
   page_actions: [page]               # a firing tier with one of these actions -> SEV-1
 
+# R4/R5 safety chain (Chain of Responsibility). Guards run in this order:
+# human recency -> emergency -> self-heal owner -> sync window -> idempotency -> blast radius -> autonomy -> approval
 safety:
   human_change_hold_minutes: 30
   emergency_pattern: "^EMERGENCY-"
+  # authors matching these are automation, not human principals (a human principal listed by the
+  # fixture context always counts as human)
+  automation_principals: ['(^|[^a-z])(bot|ci|automation|renovate|dependabot)([^a-z]|$)', '^system:serviceaccount:', '^cha-bagan-ops']
+  # GitOps sync windows: no automatic change to a repository inside a deny window (UTC, HH:MM)
+  sync_windows: []            # e.g. [{kind: deny, start: "01:00", end: "03:00", repositories: [infra/mesh]}]
+  # actions whose blast radius is wider than these scopes always need a human approval
+  auto_blast_radius: [route, replica, subset]
+
+# R5/R6 verification: an executed action is not a recovery. The platform re-evaluates the SLI on
+# the window after the action (the simulated cluster's window, labelled simulated) and calls it
+# recovered only when the user-visible burn is back at or below this value (1.0 = at objective).
+verification:
+  recovered_at_or_below_burn: 1.0
+  max_failed_remediations: 1        # a second failed fix escalates instead of looping
 
 timezone:
   store: UTC

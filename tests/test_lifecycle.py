@@ -39,13 +39,18 @@ def test_human_decline_moves_to_review_and_is_recorded(app):
 
 
 def test_correction_rejects_unknown_change_ids(app):
-    from chabagan.core.commands import NotFound
+    from chabagan.core.commands import Invalid, NotFound
     inc = replay(app, "D")      # D declines (genuine upstream error) -> NEEDS_REVIEW
     assert inc["status"] == "NEEDS_REVIEW"
     with pytest.raises(NotFound):
         app.service.decide_attribution(inc["id"], "correct", "sam", "platform_engineer", "x", {
             "object_kind": "VirtualService", "object_name": "payments-to-ledger", "field": "http[0].retries.attempts",
             "previous_value": "0", "current_value": "2", "change_event": "deadbeef"})
+    with pytest.raises(Invalid):
+        app.service.decide_attribution(inc["id"], "correct", "sam", "platform_engineer", "wrong field", {
+            "object_kind": "VirtualService", "object_name": "payments-to-ledger", "field": "http[0].retries.timeout",
+            "previous_value": "0", "current_value": "2", "change_event": "5d8e1aa"})
+    assert app.service.incident(inc["id"])["status"] == "NEEDS_REVIEW"
     out = app.service.decide_attribution(inc["id"], "correct", "sam", "platform_engineer", "retries amplify the ledger errors", {
         "object_kind": "VirtualService", "object_name": "payments-to-ledger", "field": "http[0].retries.attempts",
         "previous_value": "0", "current_value": "2", "change_event": "5d8e1aa"})

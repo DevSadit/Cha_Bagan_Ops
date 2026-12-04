@@ -23,6 +23,7 @@ const STEPS = [
   ["ATTRIBUTING", "Investigating"],
   ["ATTRIBUTED", "Cause found"],
   ["PLANNING", "Planning fix"],
+  ["AWAITING_APPROVAL", "Approval"],
   ["EXECUTING", "Fixing"],
   ["VERIFYING", "Checking"],
   ["RESOLVED", "Closed"],
@@ -219,13 +220,28 @@ function progress(status, history) {
   const cur =
     status === "NEEDS_REVIEW"
       ? "ATTRIBUTING"
-      : status === "AWAITING_APPROVAL"
-        ? "PLANNING"
+      : status === "ESCALATED"
+        ? ""
         : status;
   return `<div class="progress">${STEPS.map(([k, label]) => `<span class="${k === cur ? "cur" : seen.has(k) ? "done" : ""}">${label}</span>`).join("")}</div>`;
 }
 
+let lastRender = null;
 function render(i) {
+  const open = [...document.querySelectorAll("#detail details[data-k]")]
+    .filter((d) => d.open)
+    .map((d) => d.dataset.k);
+  const sameIncident = lastRender === i.id;
+  lastRender = i.id;
+  renderInner(i);
+  if (sameIncident)
+    open.forEach((k) => {
+      const d = document.querySelector(`#detail details[data-k="${k}"]`);
+      if (d) d.open = true;
+    });
+}
+
+function renderInner(i) {
   const ind = i.indicator,
     burn = i.burn,
     a = i.attribution || {},
@@ -242,6 +258,7 @@ function render(i) {
     : `${hurt ? `About <b>1 in ${one}</b> customer payments fail.` : "Customers are mostly fine."} The helper is <b>not sure</b> what caused it and is asking a human.`;
 
   $("#detail").innerHTML = `
+  ${banners(i)}
   <section class="head">
     <div class="title"><span class="badge ${esc(i.severity)}">${esc(i.severity)}</span><h1>${esc(i.title)}</h1>
       <span class="badge plain">Scenario ${esc(i.scenario)}${i.reading === "corrected" ? " · corrected data" : ""}</span></div>
@@ -295,6 +312,7 @@ function render(i) {
   <section class="card">
     <h2>In plain words</h2>
     <div class="explain">${esc(i.narrative?.text)}</div>
+    ${i.trace_interpretation ? `<details><summary>Trace ownership and uncertainty</summary><p>${esc(i.trace_interpretation.text)}</p><ul>${(i.trace_interpretation.unknowns || []).map(u => `<li>${esc(u)}</li>`).join('')}</ul></details>` : ''}
     ${(i.narrative?.unknowns || []).length ? `<div class="explain" style="margin-top:10px"><b>What we still don't know:</b><ul>${i.narrative.unknowns.map((u) => `<li>${esc(u)}</li>`).join("")}</ul></div>` : ""}
     ${i.intent ? `<p class="small"><b>Was the change on purpose?</b> ${esc({ deliberate_mitigation: "Yes, it was declared an emergency fix.", automated_rollout: "It was made by an automatic rollout.", likely_mistake: "Probably a mistake.", unclear: "Not clear. Ask the person who made it." }[i.intent.reading] || i.intent.reading)}</p>` : ""}
     <div class="ai-tag">${aiLine(i.ai)}</div>
@@ -322,6 +340,9 @@ function render(i) {
     <div id="decision-msg" class="msg"></div>
   </section>
 
+  ${fixCard(i)}
+  ${agentCard(i)}
+
   ${more("How we counted", "which requests we ignored, and why", countingBody(i))}
   ${more("Proof", `${(a.evidence || []).length} records and ${(a.ruled_out || []).length} ruled-out ideas`, proofBody(i))}
   ${more("Who is affected", "services, pages and retries", affectedBody(br))}
@@ -339,10 +360,330 @@ function render(i) {
     .querySelectorAll("[data-d]")
     .forEach((b) => (b.onclick = () => decide(b.dataset.d)));
   $("#btn-correct").onclick = () => $("#correct-form").classList.toggle("hide");
+  wireFix(i);
+  loadTrajectory(i.id);
 }
 
 const more = (title, hint, body) =>
-  `<details class="more"><summary><span>${title}<span class="hint">${hint}</span></span></summary><div class="body">${body}</div></details>`;
+  `<details class="more" data-k="${esc(title)}"><summary><span>${title}<span class="hint">${hint}</span></span></summary><div class="body">${body}</div></details>`;
+
+// ------------------------------------------------------------------ checkpoint 2: decide, fix, check, close
+const LEVEL_TEXT = {
+  retry_with_backoff: "retry slowly",
+  refresh: "refresh",
+  circuit_break: "circuit-break",
+  fall_back: "fall back",
+  roll_back: "roll back",
+  quarantine: "isolate",
+  escalate: "hand to a human",
+};
+const PILL = {
+  ready: "Can run now",
+  approved: "Approved",
+  held: "Needs approval",
+  refused: "Refused",
+  executed: "Done",
+  failed: "Did not help",
+  rejected: "Rejected",
+  proposed: "Proposed",
+};
+const GUARD_TEXT = {
+  human_recency: "Did a person change it in the last 30 min?",
+  emergency_change: "Was it a declared emergency change?",
+  self_heal_owner: "Does a self-healing controller own it?",
+  sync_window: "Are we inside a no-change window?",
+  idempotency: "Safe to run twice and undo?",
+  blast_radius: "How much could it affect?",
+  autonomy: "How much may the agent do alone?",
+  approval: "Has a named human approved it?",
+};
+const G_ICON = { pass: "✓", hold: "⏸", refuse: "✗", "n/a": "·" };
+
+function banners(i) {
+  const out = [];
+  if (i.kill_switch)
+    out.push(
+      `<div class="banner red"><b>Kill switch is ON.</b> Every incident is at L0: the agent only watches and explains. Humans can still act.</div>`,
+    );
+  if (i.monitored?.state === "down")
+    out.push(
+      `<div class="banner red"><b>The watched service is down.</b> This page still works because the helper keeps its own records (degraded mode). ${esc((i.monitored.facts || []).join(" · "))}</div>`,
+    );
+  if (i.status === "ESCALATED")
+    out.push(
+      `<div class="banner amber"><b>Handed to a human.</b> ${esc(i.escalation?.reason || "")}</div>`,
+    );
+  if (i.status === "RESOLVED")
+    out.push(
+      `<div class="banner green"><b>Closed by ${esc(i.closure?.actor)}</b> after the fix was checked. This incident used ${pct(i.closure?.error_budget_consumed, 2)} of the monthly error budget.</div>`,
+    );
+  return out.join("");
+}
+
+function guardList(dec) {
+  return `<ul class="guards">${(dec?.decisions || [])
+    .map(
+      (d) =>
+        `<li><span class="g ${d.verdict === "n/a" ? "na" : d.verdict}">${G_ICON[d.verdict] || "·"}</span><span><b>${esc(GUARD_TEXT[d.guard] || d.guard)}</b> <span class="muted">${esc(d.reason)}</span></span></li>`,
+    )
+    .join("")}</ul>`;
+}
+
+function stepCard(i, a) {
+  const st = a.status || "proposed";
+  const causeConfirmed = ["confirmed", "corrected"].includes(
+    i.decision?.attribution,
+  );
+  const canDecide =
+    st === "held" &&
+    causeConfirmed &&
+    ["PLANNING", "AWAITING_APPROVAL"].includes(i.status) &&
+    a.approval?.state !== "approved";
+  const canRun =
+    (st === "ready" || st === "approved") &&
+    causeConfirmed &&
+    ["PLANNING", "AWAITING_APPROVAL"].includes(i.status);
+  const change =
+    a.field && a.from_value != null
+      ? `<div class="cause">${esc(a.target)}<br>${esc(a.field.split(".").slice(-1)[0])}: ${esc(a.from_value)} <span class="arrow">→ ${esc(a.to_value)}</span></div>`
+      : "";
+  return `<div class="step ${esc(st)}">
+    <div class="hd"><div><div class="lvl">Step ${a.ladder_rank} of 7 · ${esc(LEVEL_TEXT[a.ladder_level] || a.ladder_level)}</div>
+      <div class="ttl">${esc(a.title)}</div></div><span class="pill ${esc(st)}">${esc(PILL[st] || st)}</span></div>
+    <div class="tags"><span class="tag">${esc(a.idempotency_class)}</span><span class="tag">${a.reversibility?.reversible ? "can be undone" : "cannot be undone"}</span>
+      <span class="tag">affects: ${esc(a.blast_radius?.scope)}</span>${a.edited ? `<span class="tag">edited by ${esc(a.edited.by)}</span>` : ""}</div>
+    ${change}
+    ${(a.related_changes || []).length ? `<div class="small"><b>This action also restores these fields on the same object:</b><table><thead><tr><th>Field</th><th>Current</th><th>Restore to</th></tr></thead><tbody>${a.related_changes.map(c => `<tr><td>${esc(c.field)}</td><td>${esc(c.current_value)}</td><td>${esc(c.previous_value)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    <div class="why">${esc(a.safety_summary || "")}</div>
+    ${a.approval?.actor ? `<div class="small muted">${esc(a.approval.decision)} by ${esc(a.approval.actor)} (${esc(a.approval.role)}): ${esc(a.approval.rationale)}</div>` : ""}
+    ${a.outcome && st !== "proposed" ? `<div class="small muted">Result: ${esc(a.outcome.before ?? "")} → ${esc(a.outcome.after ?? a.outcome.escalated_to ?? "")}${a.outcome.note ? " · " + esc(a.outcome.note) : ""}</div>` : ""}
+    <details class="small" data-k="g-${esc(a.id)}"><summary>Safety checks (${(a.safety?.decisions || []).length})</summary>${guardList(a.safety)}
+      <div class="small muted">Undo: ${esc(a.reversibility?.how)} · Expected: ${esc(a.expected_effect)}</div></details>
+    ${!causeConfirmed && ["held", "ready", "approved"].includes(st) ? `<div class="small muted">Confirm or correct the suggested cause above before approving or running this step.</div>` : ""}
+    ${
+      canDecide
+        ? `<div class="inline-form"><input data-why="${esc(a.id)}" placeholder="Why? (required)">
+      ${a.to_value != null ? `<input data-edit="${esc(a.id)}" placeholder="new value (optional edit)" size="10" style="min-width:120px;flex:0">` : ""}
+      <button class="btn primary small" data-ap="approve" data-a="${esc(a.id)}">Approve</button>
+      <button class="btn small outline-red" data-ap="reject" data-a="${esc(a.id)}">Reject</button>
+      <button class="btn small" data-ap="escalate" data-a="${esc(a.id)}">Escalate</button></div>
+      <div class="small muted">Approver: ${esc((a.safety?.approver_roles || []).join(" or "))}</div>`
+        : ""
+    }
+    ${canRun ? `<div class="inline-form"><button class="btn primary small" data-run="${esc(a.id)}">▶ Run this step</button></div>` : ""}
+    ${st === "executed" && a.kind !== "escalate" ? `<div class="inline-form"><button class="btn small" data-run="${esc(a.id)}" title="Send the same request again with the same idempotency key">Send the same request again</button><span class="small muted">It will not run twice. The repeat is recorded.</span></div>` : ""}
+  </div>`;
+}
+
+function fixCard(i) {
+  const plan = i.plan;
+  const s = i.status;
+  const causeConfirmed = ["confirmed", "corrected"].includes(
+    i.decision?.attribution,
+  );
+  let body = "";
+  if (!plan) {
+    body =
+      s === "ATTRIBUTED"
+        ? causeConfirmed
+          ? `<p>The cause is confirmed. Next: make a safe fix plan. The agent can do it, or you can.</p>
+         <div class="toolbar"><button class="btn primary" id="btn-plan">Make a fix plan</button></div>`
+          : `<p>The cause is a suggestion. Confirm or correct it above before making a fix plan.</p>`
+        : s === "NEEDS_REVIEW"
+          ? `<p>No plan yet: a human must first confirm or correct the cause (above).</p>`
+          : `<p class="muted">No plan.</p>`;
+  } else {
+    body = `<p class="small muted">Plan ${esc(plan.id)} · ordered from gentlest to strongest. The AI suggests; code checks the safety rules; a human decides.</p>
+      ${plan.actions.map((a) => stepCard(i, a)).join("")}
+      <details class="small" data-k="considered" style="margin-top:10px"><summary>Steps we skipped, and why (${plan.considered.length})</summary>
+        <ul class="clean">${plan.considered.map((c) => `<li><b>${esc(LEVEL_TEXT[c.ladder_level] || c.ladder_level)}</b>: ${esc(c.reason)}</li>`).join("")}</ul>
+        ${(plan.notes || []).map((n2) => `<div class="muted">${esc(n2)}</div>`).join("")}</details>`;
+  }
+  const v = (i.verifications || []).slice(-1)[0];
+  let check = "";
+  if (s === "VERIFYING" && !i.verification)
+    check = `<div class="toolbar"><button class="btn primary" id="btn-verify">Check if the fix worked</button>
+      <span class="small muted">A fix that ran is not a fix that worked. This re-measures the customer failure rate.</span></div>`;
+  if (v)
+    check += `<h3 style="margin-top:14px">${v.recovered ? "✓ The fix worked" : "✗ The fix did not work"}</h3>
+      <div class="nums"><div>Before<b>${pct(v.before.error_rate)}</b></div><div>After<b>${pct(v.after.error_rate)}</b></div>
+      <div>Budget speed<b>${x(v.before.burn)} → ${x(v.after.burn)}</b></div></div>
+      <div class="small">${esc(v.reason)}</div>
+      <div class="small muted">Measured on the simulated cluster's next window (no real cluster is touched). ${v.observation ? `Observation ${esc(v.observation.id)}: ${esc(v.observation.start)} to ${esc(v.observation.end)}. ` : ''}${esc((v.checks || []).join(" · "))}</div>`;
+  if (s === "VERIFYING" && i.verification?.recovered)
+    check += `<div class="inline-form"><input id="close-why" placeholder="Closing note (required)"><button class="btn primary" id="btn-close">Close incident</button></div>`;
+  if (s === "ESCALATED")
+    check += `<div class="inline-form"><input id="resume-why" placeholder="Why are you taking over? (required)"><button class="btn" id="btn-resume">Take ownership and plan again</button></div>`;
+  if (s === "RESOLVED")
+    check += `<div class="inline-form"><input id="reopen-why" placeholder="Why reopen? (required)"><button class="btn" id="btn-reopen">Reopen</button></div>`;
+  const lvl = i.autonomy_override || "";
+  return `<section class="card" id="fix">
+    <h2>4 · How do we fix it safely?</h2>
+    ${body}${check}
+    <div class="toolbar small" style="margin-top:14px"><span class="muted">Agent freedom for this incident:</span>
+      <select id="autonomy">${["", "L0", "L1", "L2", "L3"].map((l) => `<option value="${l}" ${l === lvl ? "selected" : ""}>${l ? l + " · " + { L0: "watch only", L1: "suggest only", L2: "act after approval", L3: "act within the safety rules" }[l] : "from config (per action)"}</option>`).join("")}</select>
+      <button class="btn small" id="btn-autonomy">Set</button></div>
+    <div id="fix-msg"></div>
+  </section>`;
+}
+
+function agentCard(i) {
+  return `<section class="card" id="agent">
+    <h2>The AI agent</h2>
+    <p class="small muted">The agent reads, plans and acts only through allowed tools. Code checks every step it takes (output, tool, policy, budget). It never changes the incident by itself, and it will not run a fix until a human confirms or corrects the cause.</p>
+    <div class="toolbar"><select id="agent-adapter" style="width:auto">
+        <option value="configured">Configured AI (falls back to rules)</option><option value="rules">Rules only</option>
+        <option value="fault">Faulty AI (scenario R)</option></select>
+      <button class="btn primary" id="btn-agent">▶ Run the agent</button>
+      <button class="btn" id="btn-takeover">Take over (stop it)</button>
+      <button class="btn" id="btn-replay-traj">Replay steps</button></div>
+    <div id="agent-state" class="small muted" style="margin-top:6px"></div>
+    <ol id="traj" class="traj"></ol>
+  </section>`;
+}
+
+let trajCache = {};
+const selectedRuns = {};
+async function loadTrajectory(id, animate = false) {
+  try {
+    const t = await api(`/incidents/${id}/trajectory`);
+    const run = t.runs.find(r => r.run_id === selectedRuns[id]) || t.runs.slice(-1)[0];
+    if ($("#traj")) {
+      let picker = $("#trajectory-run");
+      if (!picker) {
+        $("#traj").insertAdjacentHTML("beforebegin", '<label for="trajectory-run">Recorded run</label><select id="trajectory-run"></select>');
+        picker = $("#trajectory-run");
+      }
+      picker.innerHTML = t.runs.map(r => `<option value="${esc(r.run_id)}" ${r === run ? 'selected' : ''}>${esc(r.run_id)} (${r.steps.length} steps)</option>`).join('');
+      picker.onchange = () => { selectedRuns[id] = picker.value; loadTrajectory(id); };
+    }
+    const st = t.running;
+    $("#agent-state") &&
+      ($("#agent-state").textContent = run
+        ? `Run ${run.run_id}${st ? " · " + st.adapter + " · " + st.state : ""} · ${run.steps.length} steps · ${t.runs.length} run(s) recorded`
+        : "The agent has not run on this incident yet.");
+    if (!run || !$("#traj")) return st;
+    const prev = trajCache[id] || 0;
+    trajCache[id] = run.steps.length;
+    const items = run.steps.map(
+      (s, k) => `<li class="${(animate || k >= prev) && prev ? "new" : ""}"><span class="n">${s.step}</span><div>
+        <b>${esc(s.kind)}</b>${s.tool ? ` · <span class="mono">${esc(s.tool)}</span>` : ""}${s.model_output_id ? ` <span class="muted small">(${esc(s.model_output_id)})</span>` : ""}
+        <div>${esc(s.result)}</div>
+        <details><summary>Step details</summary><pre>${esc(JSON.stringify({at: s.at, input_digest: s.input_digest,
+          arguments: s.args, reasoning: s.reasoning_summary, result: s.result, guardrails: s.guardrails,
+          duration_ms: s.duration_ms, tokens: s.tokens, budget: s.budget, model_output: s.model_output}, null, 2))}</pre></details>
+        <div>${(s.guardrails || []).map((g) => `<span class="gr ${esc(g.verdict)}" title="${esc(g.reason)}">${esc(g.guardrail)} ${g.verdict === "pass" ? "✓" : g.verdict === "reject" ? "✗" : "!"}</span>`).join("")}
+        <span class="small muted">${esc(s.reasoning_summary)} · ${s.duration_ms} ms${s.tokens ? " · " + s.tokens + " tokens" : ""}</span></div></div></li>`,
+    );
+    if (animate) {
+      $("#traj").innerHTML = "";
+      for (const it of items) {
+        $("#traj").insertAdjacentHTML("beforeend", it);
+        await new Promise((r) => setTimeout(r, 450));
+      }
+    } else $("#traj").innerHTML = items.join("");
+    return st;
+  } catch {
+    return null;
+  }
+}
+
+function showErr(e, where = "#fix-msg") {
+  const code = e.body?.error ? `<code>${esc(e.body.error)}</code> ` : "";
+  $(where).innerHTML = `<div class="err-box">${code}${esc(e.message)}${e.body?.detail ? `<div class="small">${esc(e.body.detail)}</div>` : ""}</div>`;
+}
+
+async function act(path, body, method = "POST") {
+  try {
+    const r = await api(path, { method, body: JSON.stringify(body) });
+    const inc = r.incident || (r.id ? r : null);
+    if (inc) render(inc);
+    else select(selected);
+    if (r.replayed)
+      $("#fix-msg").innerHTML =
+        `<div class="banner green" style="margin-top:8px">Same request received again. It did <b>not</b> run twice (changes made: ${r.effects_applied}). The repeat is recorded in the history.</div>`;
+    refreshList();
+    return r;
+  } catch (e) {
+    showErr(e);
+    select(selected).then(() => showErr(e));
+  }
+}
+
+function wireFix(i) {
+  const id = i.id;
+  const on = (sel, fn) => $(sel) && ($(sel).onclick = fn);
+  on("#btn-plan", () => act(`/incidents/${id}/plans`, who()));
+  on("#btn-verify", () => act(`/incidents/${id}/verification`, who()));
+  on("#btn-close", () =>
+    act(`/incidents/${id}/closure`, { ...who(), rationale: $("#close-why").value.trim() }),
+  );
+  on("#btn-resume", () =>
+    act(`/incidents/${id}/resume`, { ...who(), rationale: $("#resume-why").value.trim() }),
+  );
+  on("#btn-reopen", () =>
+    act(`/incidents/${id}/reopen`, { ...who(), rationale: $("#reopen-why").value.trim() }),
+  );
+  on("#btn-autonomy", () => {
+    const rationale = window.prompt('Why are you changing the autonomy level?')?.trim();
+    if (rationale) act(`/incidents/${id}/autonomy`, { ...who(), level: $("#autonomy").value || null, rationale }, "PUT");
+  });
+  document.querySelectorAll("[data-ap]").forEach(
+    (b) =>
+      (b.onclick = () => {
+        const aid = b.dataset.a;
+        const edit = document.querySelector(`[data-edit="${aid}"]`)?.value.trim();
+        act(`/incidents/${id}/approvals`, {
+          plan_id: i.plan.id,
+          action_id: aid,
+          decision: b.dataset.ap,
+          ...who(),
+          rationale: document.querySelector(`[data-why="${aid}"]`).value.trim(),
+          edits: edit && b.dataset.ap === "approve" ? { to_value: edit } : null,
+        });
+      }),
+  );
+  document.querySelectorAll("[data-run]").forEach(
+    (b) =>
+      (b.onclick = () => {
+        const a = i.plan.actions.find((z) => z.id === b.dataset.run);
+        act(`/incidents/${id}/actions`, {
+          plan_id: i.plan.id,
+          action_id: a.id,
+          ...who(),
+          idempotency_key: a.idempotency_key,
+        });
+      }),
+  );
+  on("#btn-agent", async () => {
+    try {
+      await api(`/incidents/${id}/agent/run`, { method: "POST", body: JSON.stringify({ adapter: $("#agent-adapter").value }) });
+      watchAgent(id);
+    } catch (e) {
+      showErr(e);
+    }
+  });
+  on("#btn-takeover", async () => {
+    const rationale = window.prompt('Why are you taking over this incident?')?.trim();
+    if (!rationale) return;
+    await api(`/incidents/${id}/agent/takeover`, { method: "POST", body: JSON.stringify({ ...who(), rationale }) });
+    select(id);
+  });
+  on("#btn-replay-traj", () => loadTrajectory(id, true));
+}
+
+let watching = null;
+function watchAgent(id) {
+  clearInterval(watching);
+  watching = setInterval(async () => {
+    const st = await loadTrajectory(id);
+    if (!st || st.state !== "running") {
+      clearInterval(watching);
+      watching = null;
+      select(id);
+    }
+  }, 700);
+}
 
 function countingBody(i) {
   const ind = i.indicator,
@@ -575,10 +916,34 @@ $("#modal").onclick = (e) => {
   if (e.target.id === "modal") $("#modal").classList.add("hidden");
 };
 
+async function refreshKill() {
+  try {
+    const a = await api("/agent");
+    $("#kill").classList.toggle("on", a.kill_switch);
+    $("#kill").textContent = a.kill_switch ? "Kill switch: ON" : "Kill switch: off";
+    $("#kill").dataset.on = a.kill_switch ? "1" : "";
+  } catch {}
+}
+$("#kill").onclick = async () => {
+  const on = !$("#kill").dataset.on;
+  const rationale = window.prompt(on ? 'Why are you stopping automatic actions?' : 'Why is it safe to enable automatic actions again?')?.trim();
+  if (!rationale) return;
+  await api("/agent/kill-switch", {
+    method: "PUT",
+    body: JSON.stringify({ on, ...who(), rationale }),
+  });
+  await refreshKill();
+  if (selected) select(selected);
+};
+
 function refreshAll() {
   refreshList().catch(() => {});
   refreshSide().catch(() => {});
   refreshReady();
+  refreshKill();
+  const typing = document.activeElement && document.activeElement.closest?.("#detail") &&
+    ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName);
+  if (selected && !typing && !watching) select(selected);
 }
 setInterval(refreshAll, 5000);
 loadScenarios().then(() => {

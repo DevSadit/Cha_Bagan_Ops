@@ -7,12 +7,12 @@ import json
 import sqlite3
 import threading
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any, Iterator
 
 from ..core.model import ChangeEvent, Dataset, LogLine, MetricSeries, RequestObservation, ServiceInfo, TraceSpan, Window
-from ..core.ports import FixtureBundle
+from ..core.ports import FixtureBundle, IdempotencyConflict
 from ..core.timeutil import parse_ts, to_iso
 
 SCHEMA = """
@@ -52,6 +52,8 @@ CREATE INDEX IF NOT EXISTS events_entity ON events(entity_id, seq);
 CREATE TABLE IF NOT EXISTS budget_ledger (incident_id TEXT PRIMARY KEY, service TEXT, errors INTEGER, total INTEGER,
   observed_seconds REAL, recorded_at TEXT);
 CREATE INDEX IF NOT EXISTS requests_ds ON requests(dataset_id, offset_s);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT, updated_at TEXT);
+CREATE TABLE IF NOT EXISTS action_reservations (key TEXT PRIMARY KEY, reserved_at TEXT NOT NULL);
 """
 
 
@@ -147,10 +149,41 @@ class SqliteStore:
             c.execute("UPDATE datasets SET status=? WHERE id=?", (status, dataset_id))
 
     # ------------------------------------------------------------ incidents + events (one transaction)
-    def commit(self, incident: dict | None, events: list[dict], ledger: dict | None = None) -> None:
+    def commit(self, incident: dict | None, events: list[dict], ledger: dict | None = None,
+               records: dict | None = None) -> None:
+        records = records or {}
+        try:
+            self._commit_transaction(incident, events, ledger, records)
+        except sqlite3.IntegrityError as exc:
+            idem = records.get("idempotency")
+            if idem and self.idempotency(idem["key"]):
+                raise IdempotencyConflict(idem["key"]) from exc
+            raise
+
+    def _commit_transaction(self, incident: dict | None, events: list[dict], ledger: dict | None = None,
+                            records: dict | None = None) -> None:
+        """One transaction: projection + history events + budget ledger + plan/action/idempotency records.
+        A duplicate idempotency key is translated by commit() after the transaction rolls back."""
         now = to_iso(datetime.now(timezone.utc))
         with self._lock, self._conn() as c:
             c.execute("BEGIN IMMEDIATE")
+            records = records or {}
+            idem = records.get("idempotency")
+            if idem:
+                c.execute("INSERT INTO idempotency_keys VALUES (?,?,?,?,?)",
+                          (idem["key"], idem["request_hash"], idem.get("action_id"), _j(idem.get("outcome")), now))
+            plans = list(records.get('plans') or [])
+            if records.get('plan'):
+                plans.append(records['plan'])
+            for plan in plans:
+                c.execute("INSERT INTO plans VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status, "
+                          "data_json=excluded.data_json", (plan["id"], plan["incident_id"], plan.get("status", "proposed"),
+                                                           plan.get("created_at") or now, _j(plan)))
+            for a in records.get("actions") or []:
+                c.execute("INSERT INTO actions VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status, "
+                          "idempotency_key=excluded.idempotency_key, data_json=excluded.data_json",
+                          (a["id"], a["incident_id"], a.get("plan_id"), a["kind"], a.get("status", "proposed"),
+                           a["idempotency_key"], now, _j(a)))
             if incident is not None:
                 c.execute("""INSERT INTO incidents(id, dataset_id, scenario, service, status, severity, created_at, updated_at, data_json)
                              VALUES (?,?,?,?,?,?,?,?,?)
@@ -197,8 +230,10 @@ class SqliteStore:
         return out
 
     def history(self, entity_id: str) -> list[dict]:
+        """Decision history for an incident, plan or action (plan/action events carry their id in data)."""
         with self._conn() as c:
-            rows = c.execute("SELECT * FROM events WHERE entity_id=? ORDER BY seq", (entity_id,)).fetchall()
+            rows = c.execute("SELECT * FROM events WHERE entity_id=? OR json_extract(data_json, '$.action_id')=? "
+                             "OR json_extract(data_json, '$.plan_id')=? ORDER BY seq", (entity_id, entity_id, entity_id)).fetchall()
         return [{"id": r["id"], "seq": r["seq"], "entity_id": r["entity_id"], "event_type": r["event_type"], "actor": r["actor"],
                  "role": r["role"], "timestamp": r["timestamp"], "note": r["note"], "before": _u(r["before_json"]),
                  "after": _u(r["after_json"]), "data": _u(r["data_json"])} for r in rows]
@@ -209,9 +244,55 @@ class SqliteStore:
         return [{"id": r["id"], "entity_id": r["entity_id"], "event_type": r["event_type"], "actor": r["actor"], "role": r["role"],
                  "timestamp": r["timestamp"], "note": r["note"]} for r in rows]
 
+    # ------------------------------------------------------------ idempotency, plans, actions, settings
+    def idempotency(self, key: str) -> dict | None:
+        with self._conn() as c:
+            r = c.execute("SELECT * FROM idempotency_keys WHERE key=?", (key,)).fetchone()
+        return None if not r else {"key": r["key"], "request_hash": r["request_hash"], "action_id": r["action_id"],
+                                   "outcome": _u(r["outcome_json"]), "created_at": r["created_at"]}
+
+    def actions(self, incident_id: str) -> list[dict]:
+        with self._conn() as c:
+            return [_u(r["data_json"]) for r in c.execute("SELECT data_json FROM actions WHERE incident_id=? ORDER BY created_at",
+                                                          (incident_id,))]
+
+    def reserve_action(self, key: str, at: str, limit: int) -> bool:
+        """Serialize quota admission across connections; uncertain executions retain their reservation."""
+        cutoff = to_iso(parse_ts(at) - timedelta(hours=1))
+        with self._conn() as c:
+            c.execute('BEGIN IMMEDIATE')
+            if c.execute('SELECT 1 FROM action_reservations WHERE key=? AND reserved_at>=?', (key, cutoff)).fetchone():
+                return True
+            count = c.execute("""SELECT COUNT(*) FROM (
+                SELECT key FROM action_reservations WHERE reserved_at >= ?
+                UNION SELECT idempotency_key FROM actions
+                WHERE action_type != 'escalate' AND json_extract(data_json, '$.executed_by.at') >= ?
+            )""", (cutoff, cutoff)).fetchone()[0]
+            if count >= limit:
+                return False
+            c.execute('INSERT INTO action_reservations VALUES (?,?) ON CONFLICT(key) DO UPDATE SET reserved_at=excluded.reserved_at', (key, at))
+            return True
+
+    def get_setting(self, key: str, default: Any = None) -> Any:
+        with self._conn() as c:
+            r = c.execute("SELECT value_json FROM settings WHERE key=?", (key,)).fetchone()
+        return default if not r else _u(r["value_json"])
+
+    def set_setting(self, key: str, value: Any) -> None:
+        with self._lock, self._conn() as c:
+            c.execute("INSERT INTO settings VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, "
+                      "updated_at=excluded.updated_at", (key, _j(value), to_iso(datetime.now(timezone.utc))))
+
     def budget_ledger(self, service: str) -> list[dict]:
         with self._conn() as c:
-            return [dict(r) for r in c.execute("SELECT * FROM budget_ledger WHERE service=? ORDER BY recorded_at", (service,))]
+            rows = c.execute('SELECT b.*, d.window_start, d.window_end FROM budget_ledger b '
+                             'JOIN incidents i ON i.id=b.incident_id JOIN datasets d ON d.id=i.dataset_id '
+                             'WHERE b.service=? ORDER BY b.recorded_at', (service,)).fetchall()
+        # Re-loading the same measurement window is evidence replay, not a second outage.
+        unique = {}
+        for row in rows:
+            unique.setdefault((row['window_start'], row['window_end']), dict(row))
+        return list(unique.values())
 
     # ------------------------------------------------------------ observations (evidence links)
     def observation(self, dataset_id: str, kind: str, record_id: str) -> dict | None:

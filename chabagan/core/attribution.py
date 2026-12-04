@@ -354,7 +354,7 @@ def attribute(inp: AttributionInput) -> AttributionResult:
         target=target, caller=caller, reporter=reporter, distinguishing_metric=None, leading_indicator=None,
         upstream_health=upstream_health(inp, target if mode not in (FailureMode.RATE_LIMITED, FailureMode.POD_CRASH) else None),
         cause=None, reading=inp.reading,
-        signals=[{"mode": s.mode.value, "role": s.role, "evidence": s.evidence_id, "target": s.target, "detail": s.detail}
+        signals=[{"mode": s.mode.value, "role": s.role, "evidence": s.evidence_id, "target": s.target, "detail": s.detail, "count": s.count}
                  for s in signals],
         sources_searched=sorted({c.source for c in inp.changes} | {"git", "gitops", "k8s_audit", "feature_flag", "platform_action"}),
     )
@@ -473,7 +473,7 @@ def _pick_metrics(res: AttributionResult, inp: AttributionInput, mode: FailureMo
             res.distinguishing_metric = md(r, why)
     if res.distinguishing_metric:
         res.evidence.append(EvidenceLink("metric", res.distinguishing_metric["id"], res.distinguishing_metric["why"]))
-    if res.leading_indicator:
+    if res.leading_indicator and res.leading_indicator["id"] != (res.distinguishing_metric or {}).get("id"):
         res.evidence.append(EvidenceLink("metric", res.leading_indicator["id"], res.leading_indicator["why"]))
     if not res.distinguishing_metric:
         generic = next((m for m in inp.metrics if m.name == "http_requests_errors_total"

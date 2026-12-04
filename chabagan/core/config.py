@@ -72,6 +72,11 @@ class SloConfig:
     emergency_pattern: str
     display_offset_hours: float
     display_label: str
+    automation_principals: tuple[str, ...] = ()
+    sync_windows: tuple[dict, ...] = ()
+    auto_blast_radius: tuple[str, ...] = ("route", "replica", "subset")
+    recovered_at_or_below_burn: float = 1.0
+    max_failed_remediations: int = 1
     raw: dict[str, Any] = field(default_factory=dict, compare=False)
 
     def slo_for(self, service: str) -> ServiceSlo:
@@ -122,6 +127,7 @@ class SloConfig:
             det = DetectionConfig(**(d.get("detection") or {}))
             safety = d.get("safety") or {}
             tz = d.get("timezone") or {}
+            ver = d.get("verification") or {}
             return SloConfig(
                 services=services, exclusions=exclusions, ladder=ladder, long_window_fill=fill,
                 detection=det,
@@ -130,7 +136,64 @@ class SloConfig:
                 emergency_pattern=str(safety.get("emergency_pattern", "^EMERGENCY-")),
                 display_offset_hours=float(tz.get("display_offset_hours", 6)),
                 display_label=str(tz.get("display_label", "BST")),
+                automation_principals=tuple(str(x) for x in safety.get("automation_principals") or ()),
+                sync_windows=tuple(dict(x) for x in safety.get("sync_windows") or ()),
+                auto_blast_radius=tuple(safety.get("auto_blast_radius") or ("route", "replica", "subset")),
+                recovered_at_or_below_burn=float(ver.get("recovered_at_or_below_burn", 1.0)),
+                max_failed_remediations=int(ver.get("max_failed_remediations", 1)),
                 raw=d,
             )
         except (KeyError, TypeError) as exc:
             raise ConfigError(f"invalid SLO configuration: {exc}") from exc
+
+
+LEVELS = ("L0", "L1", "L2", "L3")
+
+
+@dataclass(frozen=True)
+class AgentConfig:
+    """Typed view of config/agent.yaml (autonomy, tools, budgets, approvals). Budgets stay configurable."""
+    default_level: str = "L1"
+    per_action: dict[str, str] = field(default_factory=dict)
+    kill_switch_default: bool = False
+    tools: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    max_agent_steps: int = 12
+    max_tool_calls: int = 30
+    max_tokens: int = 60000
+    max_wall_clock_seconds: float = 300
+    max_identical_plans: int = 2
+    max_actions_per_hour: int = 3
+    approval_timeout_minutes: float = 10
+    approval_roles: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    step_delay_seconds: float = 0.0
+
+    def level_for(self, kind: str) -> str:
+        return self.per_action.get(kind, self.default_level)
+
+    def approvers_for(self, kind: str) -> tuple[str, ...]:
+        return self.approval_roles.get(kind) or self.approval_roles.get("default") or ("sre", "platform_engineer")
+
+    @property
+    def allowed_tools(self) -> set[str]:
+        return {t for group in self.tools.values() for t in group}
+
+    @property
+    def write_tools(self) -> set[str]:
+        return set(self.tools.get("write", ()))
+
+    @staticmethod
+    def from_dict(d: dict[str, Any]) -> "AgentConfig":
+        au, b, ap = d.get("autonomy") or {}, d.get("budgets") or {}, d.get("approvals") or {}
+        per = {k: str(v) for k, v in (au.get("per_action") or {}).items()}
+        for k, v in list(per.items()) + [("default", str(au.get("default", "L1")))]:
+            if v not in LEVELS:
+                raise ConfigError(f"autonomy level for {k} must be one of {LEVELS}, got {v}")
+        return AgentConfig(
+            default_level=str(au.get("default", "L1")), per_action=per, kill_switch_default=bool(au.get("kill_switch", False)),
+            tools={k: tuple(v or ()) for k, v in (d.get("tools") or {}).items()},
+            max_agent_steps=int(b.get("max_agent_steps", 12)), max_tool_calls=int(b.get("max_tool_calls", 30)),
+            max_tokens=int(b.get("max_tokens", 60000)), max_wall_clock_seconds=float(b.get("max_wall_clock_seconds", 300)),
+            max_identical_plans=int(b.get("max_identical_plans", 2)), max_actions_per_hour=int(b.get("max_actions_per_hour", 3)),
+            approval_timeout_minutes=float(ap.get("timeout_minutes", 10)),
+            approval_roles={k: tuple(v) for k, v in (ap.get("roles") or {}).items()},
+            step_delay_seconds=float((d.get("agent") or {}).get("step_delay_seconds", 0.0)))

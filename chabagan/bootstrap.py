@@ -12,9 +12,11 @@ from .adapters.reasoning.fault import FaultReasoning
 from .adapters.reasoning.llm import FallbackReasoning, LlmReasoning
 from .adapters.reasoning.rules import RulesReasoning
 from .adapters.resilience import CircuitBreaker
+from .adapters.simulated_cluster import SimulatedCluster
 from .adapters.sqlite_store import SqliteStore, StoreTelemetry
 from .core.commands import IncidentService
 from .core.pipeline import Ports
+from .worker.runner import AgentRunner
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -27,6 +29,7 @@ class App:
     notifier: InAppNotifier
     breaker: CircuitBreaker | None
     adapters: dict[str, str]
+    runner: AgentRunner
 
 
 def build(root: Path = ROOT, db_path: str | None = None) -> App:
@@ -55,16 +58,24 @@ def build(root: Path = ROOT, db_path: str | None = None) -> App:
                 provider=os.environ.get("LLM_PROVIDER", llm_cfg.get("provider", "ollama")),
                 endpoint=os.environ.get("LLM_ENDPOINT", "http://localhost:11434"),
                 model=os.environ.get("LLM_MODEL", ""), api_key=os.environ.get("LLM_API_KEY") or None,
-                timeout=float(llm_cfg.get("timeout_seconds", 20)), breaker=breaker)
+                timeout=float(os.environ.get('LLM_TIMEOUT_SECONDS', llm_cfg.get("timeout_seconds", 20))), breaker=breaker,
+                planner_model=os.environ.get('LLM_PLANNER_MODEL') or None)
         reasoning = FallbackReasoning(primary, rules, breaker)
 
     ports = Ports(telemetry, telemetry, telemetry, telemetry, telemetry, reasoning)
     notifier = InAppNotifier()
     clock = ReplayClock() if ad.get("clock", "replay") == "replay" else SystemClock()
-    svc = IncidentService(store, FixtureIngest(root / "fixtures"), ports, clock, SystemClock(), notifier, cfg.slo)
+    remediation = SimulatedCluster(db)
+    svc = IncidentService(store, FixtureIngest(Path(os.environ.get("FIXTURES_DIR") or root / "fixtures")), ports, clock, SystemClock(), notifier, cfg.slo,
+                          remediation, cfg.agent_config)
+    fault_file = root / rcfg.get("fault_file", "fixtures/agentic/llm-faults.json")
+    factories = {"configured": lambda: reasoning, "rules": RulesReasoning, "fault": lambda: FaultReasoning(fault_file)}
+    runner = AgentRunner(svc, factories)
     names = {"telemetry": f"{telemetry.name} (replayed fixtures in the store)", "store": f"sqlite ({db})",
              "reasoning": kind if kind == "rules" else f"{kind} -> rules fallback (circuit breaker)",
-             "clock": clock.name, "remediation": ad.get("remediation", "simulated") + " (checkpoint 2)"}
+             "clock": clock.name, "remediation": f"{remediation.name} cluster (no real cluster is touched)"}
     if kind == "llm":
         names["reasoning"] += f" [{os.environ.get('LLM_PROVIDER', llm_cfg.get('provider', 'ollama'))}: {os.environ.get('LLM_MODEL') or 'no model set'}]"
-    return App(svc, store, cfg, notifier, breaker, names)
+        if os.environ.get('LLM_PLANNER_MODEL'):
+            names['reasoning'] += f" [planner: {os.environ['LLM_PLANNER_MODEL']}]"
+    return App(svc, store, cfg, notifier, breaker, names, runner)

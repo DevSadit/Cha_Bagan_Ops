@@ -1,0 +1,959 @@
+{
+  "adapters": {
+    "telemetry": "fixture (replayed fixtures in the store)",
+    "store": "sqlite (C:\\Users\\deveh\\OneDrive\\Desktop\\Cha_Bagan_ops\\tmp\\live-ai\\2c307ae6ba\\smoke.db)",
+    "reasoning": "llm -> rules fallback (circuit breaker) [ollama: qwen2.5:7b-instruct]",
+    "clock": "replay",
+    "remediation": "simulated cluster (no real cluster is touched)"
+  },
+  "incident": {
+    "id": "INC-0001",
+    "dataset_id": "DS-0001",
+    "scenario": "A",
+    "reading": "part1",
+    "title": "Connection pool collapsed",
+    "service": "payments-api",
+    "status": "NEEDS_REVIEW",
+    "severity": "SEV-1",
+    "severity_reason": "user-visible burn pages: tier 1 long 1h 142.0x (extrapolate) AND short 5m 142.0x both >= 14.4x",
+    "detected_at": "2026-12-02T20:01:00+00:00",
+    "created_at": "2026-12-04T18:11:16.272846+00:00",
+    "window": {
+      "start": "2026-12-02T20:00:00+00:00",
+      "end": "2026-12-02T20:05:00+00:00"
+    },
+    "decision": {
+      "attribution": "review_requested",
+      "by": null,
+      "question": "Evidence is incomplete (no log evidence for this mechanism). Is DestinationRule/ledger-service trafficPolicy.connectionPool.tcp.maxConnections (a41f9c2) the cause, or should another change be named?"
+    },
+    "review_flags": [],
+    "indicator": {
+      "path": "requests",
+      "raw_total": 30000,
+      "raw_errors": 4260,
+      "total": 30000,
+      "errors": 4260,
+      "effects": [
+        {
+          "rule_id": "canary-route",
+          "description": "traffic on an active canary route",
+          "enabled": true,
+          "explanation": "is_canary = true",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.142,
+          "sli_without_rule": 0.858,
+          "note": ""
+        },
+        {
+          "rule_id": "mesh-local-rate-limit",
+          "description": "requests shed by the mesh local rate limiter (429 / RL)",
+          "enabled": true,
+          "explanation": "mesh_rejected = true",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.142,
+          "sli_without_rule": 0.858,
+          "note": ""
+        },
+        {
+          "rule_id": "retried-attempt",
+          "description": "retried attempts of a request that already counts as failed",
+          "enabled": true,
+          "explanation": "attempt_number > 1",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.142,
+          "sli_without_rule": 0.858,
+          "note": ""
+        }
+      ],
+      "notes": [],
+      "source_ids": [],
+      "error_rate": 0.142,
+      "sli": 0.858,
+      "raw_error_rate": 0.142
+    },
+    "indicator_metrics": {
+      "path": "metrics",
+      "raw_total": 30000,
+      "raw_errors": 4260,
+      "total": 30000,
+      "errors": 4260,
+      "effects": [
+        {
+          "rule_id": "canary-route",
+          "description": "traffic on an active canary route",
+          "enabled": true,
+          "explanation": "{'subtract_labels': {'rollout': 'canary'}}",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.142,
+          "sli_without_rule": 0.858,
+          "note": "series with {'rollout': 'canary'}: no matching series"
+        },
+        {
+          "rule_id": "mesh-local-rate-limit",
+          "description": "requests shed by the mesh local rate limiter (429 / RL)",
+          "enabled": true,
+          "explanation": "{'subtract_labels': {'status': '429'}}",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.142,
+          "sli_without_rule": 0.858,
+          "note": "series with {'status': '429'}: no matching series"
+        },
+        {
+          "rule_id": "retried-attempt",
+          "description": "retried attempts of a request that already counts as failed",
+          "enabled": true,
+          "explanation": "{'counter': 'envoy_cluster_upstream_rq_retry'}",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.142,
+          "sli_without_rule": 0.858,
+          "note": "envoy_cluster_upstream_rq_retry = 0 (absent); edge counters already count each user request once"
+        }
+      ],
+      "notes": [],
+      "source_ids": [
+        "MET-A1",
+        "MET-A2"
+      ],
+      "error_rate": 0.142,
+      "sli": 0.858,
+      "raw_error_rate": 0.142
+    },
+    "paths_agree": true,
+    "burn": {
+      "objective": 0.999,
+      "allowed_error_rate": 0.0010000000000000009,
+      "observed_seconds": 300.0,
+      "single_window": {
+        "window": "5 min",
+        "errors": 4260,
+        "total": 30000,
+        "error_rate": 0.142,
+        "burn": 141.99999999999986
+      },
+      "tiers": [
+        {
+          "tier": 1,
+          "long": "1h",
+          "short": "5m",
+          "factor": 14.4,
+          "action": "page",
+          "short_burn": 141.99999999999986,
+          "long_burn": 141.99999999999986,
+          "long_burn_extrapolated": 141.99999999999986,
+          "long_burn_clean_prefill": 11.833333333333321,
+          "long_basis": "extrapolate",
+          "evaluable": true,
+          "firing": true,
+          "reason": "long 1h 142.0x (extrapolate) AND short 5m 142.0x both >= 14.4x"
+        },
+        {
+          "tier": 2,
+          "long": "6h",
+          "short": "30m",
+          "factor": 6.0,
+          "action": "page",
+          "short_burn": null,
+          "long_burn": null,
+          "long_burn_extrapolated": null,
+          "long_burn_clean_prefill": null,
+          "long_basis": "none",
+          "evaluable": false,
+          "firing": false,
+          "reason": "not evaluable: short window 30m needs 30m of data, 5 min held"
+        },
+        {
+          "tier": 3,
+          "long": "1d",
+          "short": "2h",
+          "factor": 3.0,
+          "action": "ticket",
+          "short_burn": null,
+          "long_burn": null,
+          "long_burn_extrapolated": null,
+          "long_burn_clean_prefill": null,
+          "long_basis": "none",
+          "evaluable": false,
+          "firing": false,
+          "reason": "not evaluable: short window 2h needs 2h of data, 5 min held"
+        },
+        {
+          "tier": 4,
+          "long": "3d",
+          "short": "6h",
+          "factor": 1.0,
+          "action": "ticket",
+          "short_burn": null,
+          "long_burn": null,
+          "long_burn_extrapolated": null,
+          "long_burn_clean_prefill": null,
+          "long_basis": "none",
+          "evaluable": false,
+          "firing": false,
+          "reason": "not evaluable: short window 6h needs 6h of data, 5 min held"
+        }
+      ],
+      "long_window_fill": "extrapolate",
+      "assumption": "Only 5 min of data is held. Long windows beyond it are filled by 'extrapolate' (configurable): 'extrapolate' assumes the observed rate held (statement Appendix C); 'clean_prefill' assumes the unobserved history had the same traffic and no errors (Section 17 item 5). Both values are shown."
+    },
+    "budget": {
+      "service": "payments-api",
+      "objective": 0.999,
+      "window_days": 30,
+      "expected_requests": 259200000.0,
+      "budget_errors": 259200.00000000023,
+      "consumed_errors": 4260,
+      "consumed_fraction": 0.01643518518518517,
+      "method": "occurrences"
+    },
+    "detection": {
+      "detected": true,
+      "detected_at_offset": 60,
+      "reasons": [
+        "user-visible burn 145.2x >= 1.0x over the last 60 s"
+      ],
+      "ticks": [
+        {
+          "offset_s": 60,
+          "requests_seen": 6000,
+          "user_visible_errors": 871,
+          "user_visible_total": 6000,
+          "user_visible_burn": 145.16666666666654,
+          "raw_error_rate": 0.14516666666666667,
+          "triggers": [
+            "user-visible burn 145.2x >= 1.0x over the last 60 s"
+          ]
+        },
+        {
+          "offset_s": 120,
+          "requests_seen": 12000,
+          "user_visible_errors": 1743,
+          "user_visible_total": 12000,
+          "user_visible_burn": 145.24999999999986,
+          "raw_error_rate": 0.14525,
+          "triggers": [
+            "user-visible burn 145.2x >= 1.0x over the last 120 s"
+          ]
+        },
+        {
+          "offset_s": 180,
+          "requests_seen": 18000,
+          "user_visible_errors": 2583,
+          "user_visible_total": 18000,
+          "user_visible_burn": 143.49999999999986,
+          "raw_error_rate": 0.1435,
+          "triggers": [
+            "user-visible burn 143.5x >= 1.0x over the last 180 s"
+          ]
+        },
+        {
+          "offset_s": 240,
+          "requests_seen": 24000,
+          "user_visible_errors": 3425,
+          "user_visible_total": 24000,
+          "user_visible_burn": 142.7083333333332,
+          "raw_error_rate": 0.14270833333333333,
+          "triggers": [
+            "user-visible burn 142.7x >= 1.0x over the last 240 s"
+          ]
+        },
+        {
+          "offset_s": 300,
+          "requests_seen": 30000,
+          "user_visible_errors": 4260,
+          "user_visible_total": 30000,
+          "user_visible_burn": 141.99999999999986,
+          "raw_error_rate": 0.142,
+          "triggers": [
+            "user-visible burn 142.0x >= 1.0x over the last 300 s"
+          ]
+        }
+      ]
+    },
+    "objective": 0.999,
+    "error_budget_consumed": 0.01643518518518517,
+    "correlation": {
+      "joins": [
+        {
+          "log": "LOG-A1",
+          "trace_id": "tr-a01",
+          "spans": [
+            "SPN-A1",
+            "SPN-A2",
+            "SPN-A3"
+          ]
+        },
+        {
+          "log": "LOG-A3",
+          "trace_id": "tr-a03",
+          "spans": [
+            "SPN-A4",
+            "SPN-A5"
+          ]
+        }
+      ],
+      "gaps": [
+        "LOG-A2: trace tr-a02 has no stored span (sampled out or not exported)"
+      ],
+      "log_classes": [
+        {
+          "log_id": "LOG-A1",
+          "mode": "upstream_error",
+          "flag": "UO",
+          "speaker": "mesh",
+          "rationale": "The log indicates an upstream connect error or disconnect/reset before headers with a reset reason of overflow, which corresponds to UO (pool overflow)."
+        },
+        {
+          "log_id": "LOG-A2",
+          "mode": "upstream_error",
+          "flag": "UO",
+          "speaker": "mesh",
+          "rationale": "The log indicates an upstream connect error or disconnect/reset before headers with a reset reason of overflow, which corresponds to UO (pool overflow)."
+        },
+        {
+          "log_id": "LOG-A3",
+          "mode": "unknown",
+          "flag": "",
+          "speaker": "application",
+          "rationale": "This log is from the 'ledger-service' and indicates a request served with a status code of 200, which does not provide information about a mesh failure mode."
+        }
+      ],
+      "ai": {
+        "adapter": "llm",
+        "model": "qwen2.5:7b-instruct",
+        "ok": true,
+        "fell_back": false,
+        "error": null,
+        "manual_review": false,
+        "duration_ms": 60188,
+        "rejected": [],
+        "tokens": 695,
+        "output_id": null
+      },
+      "injections": []
+    },
+    "attribution": {
+      "status": "declined",
+      "statement": "correlated with",
+      "failure_mode": "pool_overflow",
+      "failure_mode_text": "connection-pool overflow: the caller's sidecar refuses requests because a configured pool limit is reached; the upstream itself is not down",
+      "target": "ledger-service",
+      "caller": "payments-api",
+      "reporter": "source",
+      "distinguishing_metric": {
+        "id": "MET-A3",
+        "name": "envoy_cluster_upstream_cx_overflow",
+        "labels": {
+          "cluster": "outbound|8080||ledger-service.payments.svc.cluster.local",
+          "reporter": "source",
+          "workload": "payments-api"
+        },
+        "value": 4688.0,
+        "why": "connection-pool limit reached; distinguishing pool-pressure signal (Part I reading)"
+      },
+      "leading_indicator": {
+        "id": "MET-A4",
+        "name": "envoy_cluster_upstream_rq_pending_overflow",
+        "labels": {
+          "cluster": "outbound|8080||ledger-service.payments.svc.cluster.local",
+          "reporter": "source",
+          "workload": "payments-api"
+        },
+        "value": 4260.0,
+        "why": "related pending-request overflow counter; the corrected reading interprets it as the UO 503 count"
+      },
+      "upstream_health": {
+        "verdict": "healthy",
+        "facts": [
+          {
+            "id": "MET-A8",
+            "kind": "metric",
+            "fact": "ledger-service: 8 ready replicas"
+          },
+          {
+            "id": "SPN-A5",
+            "kind": "span",
+            "fact": "ledger-service SERVER span OK (200)"
+          },
+          {
+            "id": "LOG-A3",
+            "kind": "log",
+            "fact": "ledger-service still serving requests: {\"msg\":\"request served\",\"status\":200,\"p99_ms\":41}"
+          }
+        ]
+      },
+      "cause": {
+        "object_kind": "DestinationRule",
+        "object_name": "ledger-service",
+        "object": "DestinationRule/ledger-service",
+        "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+        "previous_value": "200",
+        "current_value": "20",
+        "change_event": "a41f9c2",
+        "change_id": "CFG-014",
+        "source": "git",
+        "repository": "infra/mesh",
+        "path": "destinationrules/ledger-service.yaml",
+        "commit_sha": "a41f9c2",
+        "author": "farhana.akter@kolapata.example",
+        "committed_at": "2026-12-02T20:01:00+00:00",
+        "merged_at": null,
+        "synced_at": null,
+        "message": "hotfix: cap ledger upstream connections during freeze",
+        "is_emergency": false,
+        "related_changes": []
+      },
+      "evidence": [
+        {
+          "kind": "metric",
+          "id": "MET-A3",
+          "why": "connection-pool limit reached; distinguishing pool-pressure signal (Part I reading)"
+        },
+        {
+          "kind": "metric",
+          "id": "MET-A4",
+          "why": "related pending-request overflow counter; the corrected reading interprets it as the UO 503 count"
+        },
+        {
+          "kind": "change",
+          "id": "CFG-014",
+          "why": "git change to DestinationRule/ledger-service trafficPolicy.connectionPool.tcp.maxConnections 200 -> 20"
+        },
+        {
+          "kind": "span",
+          "id": "SPN-A3",
+          "why": "CLIENT span of payments-api calling ledger-service (flag UO); no ledger-service SERVER span in trace tr-a01: the request never reached the upstream"
+        }
+      ],
+      "ruled_out": [
+        {
+          "alternative": "DestinationRule/ledger-service trafficPolicy.connectionPool.tcp.maxConnections 100 -> 200 (7c21e0b, 2026-11-27T09:12:00+00:00)",
+          "reason": "older revision on the same object: superseded by a41f9c2 (200 -> 20), so 200 is not the live value",
+          "evidence": [
+            "CFG-009",
+            "CFG-014"
+          ]
+        },
+        {
+          "alternative": "payments-api is broken (restart or scale it)",
+          "reason": "the 503s carry flag UO, set by payments-api's own sidecar when its connection pool to ledger-service is full; payments-api is the victim. Restarting it does not change the configured limit.",
+          "evidence": [
+            "MET-A3",
+            "MET-A4"
+          ]
+        },
+        {
+          "alternative": "ledger-service is down",
+          "reason": "ledger-service is healthy and still serving: ledger-service: 8 ready replicas; ledger-service SERVER span OK (200); ledger-service still serving requests: {\"msg\":\"request served\",\"status\":200,\"p99_ms\":41}",
+          "evidence": [
+            "MET-A8",
+            "SPN-A5",
+            "LOG-A3"
+          ]
+        }
+      ],
+      "missing": [
+        "no log evidence for this mechanism"
+      ],
+      "signals": [
+        {
+          "mode": "pool_overflow",
+          "role": "leading",
+          "evidence": "MET-A3",
+          "target": "ledger-service",
+          "detail": "envoy_cluster_upstream_cx_overflow = 4,688",
+          "count": 4688.0
+        },
+        {
+          "mode": "pool_overflow",
+          "role": "cause-counter",
+          "evidence": "MET-A4",
+          "target": "ledger-service",
+          "detail": "envoy_cluster_upstream_rq_pending_overflow = 4,260",
+          "count": 4260.0
+        },
+        {
+          "mode": "pool_overflow",
+          "role": "cause-counter",
+          "evidence": "MET-A7",
+          "target": "ledger-service",
+          "detail": "503 UO = 4,260",
+          "count": 4260.0
+        },
+        {
+          "mode": "pool_overflow",
+          "role": "span",
+          "evidence": "SPN-A3",
+          "target": "ledger-service",
+          "detail": "flag UO",
+          "count": 1
+        },
+        {
+          "mode": "upstream_error",
+          "role": "log",
+          "evidence": "LOG-A1",
+          "target": "ledger-service",
+          "detail": "The log indicates an upstream connect error or disconnect/reset before headers with a reset reason of overflow, which corresponds to UO (pool overflow).",
+          "count": 1
+        },
+        {
+          "mode": "upstream_error",
+          "role": "log",
+          "evidence": "LOG-A2",
+          "target": "ledger-service",
+          "detail": "The log indicates an upstream connect error or disconnect/reset before headers with a reset reason of overflow, which corresponds to UO (pool overflow).",
+          "count": 1
+        }
+      ],
+      "sources_searched": [
+        "feature_flag",
+        "git",
+        "gitops",
+        "k8s_audit",
+        "platform_action"
+      ],
+      "notes": [
+        "Part I reading selected: upstream_cx_overflow distinguishes the pool failure; upstream_rq_pending_overflow is the related counter. The corrected reading treats pending_overflow as the UO 503 count.",
+        "a candidate exists but evidence is incomplete; reported as a correlation and sent for review",
+        "commit time is 60 s AFTER the first user-visible failure (the Part I fixture's timing is inconsistent, Section 17 item 10); attributed by mechanism, not timing"
+      ],
+      "reading": "part1"
+    },
+    "intent": {
+      "change_id": "CFG-014",
+      "reading": "deliberate_mitigation",
+      "rationale": "The change was labeled as a 'hotfix' in the message, indicating a deliberate action to address an issue. The timing of the change, just before the onset of an emergency pattern, and the specific action taken (capping connections) to prevent a failure mode (pool overflow) suggest a deliberate mitigation rather than an automated rollout or a likely mistake.",
+      "signals": [
+        "hotfix_label",
+        "emergency_pattern",
+        "specific_failure_mode_prevention"
+      ]
+    },
+    "narrative": {
+      "text": "At 02:05, the gateway-edge service received a 503 error on the /v1/payments/charge route, correlated with a 503 error from the payments-api service. The payments-api service attempted to call the ledger-service but received a 503 error with response flags 'UO', indicating an upstream issue. However, a subsequent call from the same payments-api service to the ledger-service was successful, suggesting the ledger-service might not have been down.",
+      "unknowns": [
+        "Ambiguous span ownership of SPN-A3 and SPN-A5"
+      ],
+      "cited_evidence": [
+        "MET-A3",
+        "MET-A4",
+        "CFG-014"
+      ]
+    },
+    "trace_interpretation": {
+      "text": "At 02:05, the gateway-edge service (SPN-A1) received a 503 error on the /v1/payments/charge route, which was correlated with a 503 error from the payments-api service (SPN-A2). The payments-api service attempted to call the ledger-service (SPN-A3), but received a 503 error with response flags 'UO', indicating an upstream outage. However, a subsequent call from the same payments-api service to the same ledger-service (SPN-A4) was successful, suggesting the ledger-service might not have been down. The status of the ledger-service (SPN-A5) was OK, but its span ownership is ambiguous, as it is unclear if it is a server or client span.",
+      "unknowns": [
+        "Ambiguous span ownership of SPN-A3 and SPN-A5"
+      ],
+      "cited_evidence": [
+        "SPN-A1",
+        "SPN-A2",
+        "SPN-A3",
+        "SPN-A4",
+        "SPN-A5"
+      ]
+    },
+    "ai": {
+      "logs": {
+        "adapter": "llm",
+        "model": "qwen2.5:7b-instruct",
+        "ok": true,
+        "fell_back": false,
+        "error": null,
+        "manual_review": false,
+        "duration_ms": 60188,
+        "rejected": [],
+        "tokens": 695,
+        "output_id": null
+      },
+      "intent": {
+        "adapter": "llm",
+        "model": "qwen2.5:7b-instruct",
+        "ok": true,
+        "fell_back": false,
+        "error": null,
+        "manual_review": false,
+        "duration_ms": 37641,
+        "rejected": [],
+        "tokens": 499,
+        "output_id": null
+      },
+      "narrative": {
+        "adapter": "llm",
+        "model": "qwen2.5:7b-instruct",
+        "ok": true,
+        "fell_back": false,
+        "error": null,
+        "manual_review": false,
+        "duration_ms": 68181,
+        "rejected": [],
+        "tokens": 1005,
+        "output_id": null
+      },
+      "trace": {
+        "adapter": "llm",
+        "model": "qwen2.5:7b-instruct",
+        "ok": true,
+        "fell_back": false,
+        "error": null,
+        "manual_review": false,
+        "duration_ms": 74451,
+        "rejected": [],
+        "tokens": 915,
+        "output_id": null
+      }
+    },
+    "blast_radius": {
+      "scope": "service",
+      "services": [
+        {
+          "service": "gateway-edge",
+          "role": "edge: user-visible indicator measured here",
+          "user_visible_errors": 4260,
+          "error_rate": 0.142
+        },
+        {
+          "service": "payments-api",
+          "role": "reports the failures (victim, not the cause)",
+          "user_visible_errors": 4260
+        },
+        {
+          "service": "ledger-service",
+          "role": "constrained upstream (healthy; offered fewer connections)",
+          "owner": "TEAM-LEDGER"
+        }
+      ],
+      "routes": [
+        {
+          "route": "/v1/payments/charge",
+          "user_visible_errors": 2993,
+          "user_visible_total": 20988,
+          "error_rate": 0.1426052982656756
+        },
+        {
+          "route": "/v1/payments/status",
+          "user_visible_errors": 862,
+          "user_visible_total": 6040,
+          "error_rate": 0.14271523178807946
+        },
+        {
+          "route": "/v1/payments/refund",
+          "user_visible_errors": 405,
+          "user_visible_total": 2972,
+          "error_rate": 0.13627187079407807
+        }
+      ],
+      "user_visible": {
+        "errors": 4260,
+        "total": 30000,
+        "error_rate": 0.142
+      },
+      "internal": {
+        "attempts": 30000,
+        "failed_attempts": 4260,
+        "retried_attempts": 0,
+        "user_requests": 30000,
+        "failed_attempt_rate": 0.142,
+        "internal_error_rate_part1": 0.142,
+        "user_visible_error_rate": 0.142,
+        "amplification_factor_part1": 1.0,
+        "attempts_per_failed_request": 1.0,
+        "load_amplification": 1.0,
+        "counters": {},
+        "budget_charged_on": "user-visible failures (each user request counted once; retries never charged again)"
+      },
+      "excluded_traffic": [],
+      "not_affected": [
+        {
+          "service": "fx-rates-cache",
+          "reason": "off the edge request path; reported on internal metrics only"
+        },
+        {
+          "service": "settlement-service",
+          "reason": "off the edge request path; reported on internal metrics only"
+        },
+        {
+          "service": "notification-service",
+          "reason": "off the edge request path; reported on internal metrics only"
+        }
+      ],
+      "notes": []
+    },
+    "page_threshold": {
+      "tier": 1,
+      "factor": 14.4,
+      "long": "1h",
+      "short": "5m"
+    },
+    "stages": [
+      {
+        "stage": "collect",
+        "ok": true,
+        "duration_ms": 0,
+        "note": "30000 requests, 8 metric series, 3 logs, 5 spans, 2 changes"
+      },
+      {
+        "stage": "observe",
+        "ok": true,
+        "duration_ms": 172,
+        "note": ""
+      },
+      {
+        "stage": "correlate",
+        "ok": true,
+        "duration_ms": 60188,
+        "note": ""
+      },
+      {
+        "stage": "attribute",
+        "ok": true,
+        "duration_ms": 180275,
+        "note": ""
+      },
+      {
+        "stage": "assess",
+        "ok": true,
+        "duration_ms": 94,
+        "note": ""
+      }
+    ],
+    "summary": "SEV-1 payments-api: 14.20% user-visible (14.2% raw); pool_overflow - attribution declined, review requested",
+    "error_budget_remaining": 0.9835648148148148,
+    "error_budget_consumed_all": 0.01643518518518517,
+    "updated_at": "2026-12-04T18:11:16.278902+00:00",
+    "history": [
+      {
+        "id": "EVT-000002",
+        "seq": 2,
+        "entity_id": "INC-0001",
+        "event_type": "incident_detected",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T18:11:16.273100+00:00",
+        "note": "user-visible burn 145.2x >= 1.0x over the last 60 s",
+        "before": null,
+        "after": null,
+        "data": {
+          "replay_offset_s": 60,
+          "detected_at": "2026-12-02T20:01:00+00:00",
+          "dataset": "DS-0001"
+        }
+      },
+      {
+        "id": "EVT-000003",
+        "seq": 3,
+        "entity_id": "INC-0001",
+        "event_type": "indicator_computed",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T18:11:16.273126+00:00",
+        "note": "SLI 85.8000% (4,260/30,000 user-visible failures) at objective 99.900%; short-window burn 142.0x; tiers firing [1]; exclusions: none removed",
+        "before": null,
+        "after": {
+          "objective": 0.999,
+          "sli": 0.858,
+          "error_rate": 0.142,
+          "errors": 4260,
+          "total": 30000,
+          "single_window_burn": 141.99999999999986,
+          "tiers_firing": [
+            1
+          ],
+          "budget_consumed": 0.01643518518518517
+        },
+        "data": null
+      },
+      {
+        "id": "EVT-000004",
+        "seq": 4,
+        "entity_id": "INC-0001",
+        "event_type": "status_changed",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T18:11:16.273206+00:00",
+        "note": "evidence correlation started",
+        "before": "DETECTED",
+        "after": "ATTRIBUTING",
+        "data": null
+      },
+      {
+        "id": "EVT-000005",
+        "seq": 5,
+        "entity_id": "INC-0001",
+        "event_type": "ai_processing",
+        "actor": "reasoning:llm",
+        "role": "agent",
+        "timestamp": "2026-12-04T18:11:16.273285+00:00",
+        "note": "log classification by llm (qwen2.5:7b-instruct) in 60188 ms",
+        "before": null,
+        "after": null,
+        "data": {
+          "adapter": "llm",
+          "model": "qwen2.5:7b-instruct",
+          "ok": true,
+          "fell_back": false,
+          "error": null,
+          "manual_review": false,
+          "duration_ms": 60188,
+          "rejected": [],
+          "tokens": 695,
+          "output_id": null
+        }
+      },
+      {
+        "id": "EVT-000006",
+        "seq": 6,
+        "entity_id": "INC-0001",
+        "event_type": "ai_processing",
+        "actor": "reasoning:llm",
+        "role": "agent",
+        "timestamp": "2026-12-04T18:11:16.273518+00:00",
+        "note": "semantic reasoning by llm (qwen2.5:7b-instruct) in 37641 ms",
+        "before": null,
+        "after": null,
+        "data": {
+          "adapter": "llm",
+          "model": "qwen2.5:7b-instruct",
+          "ok": true,
+          "fell_back": false,
+          "error": null,
+          "manual_review": false,
+          "duration_ms": 37641,
+          "rejected": [],
+          "tokens": 499,
+          "output_id": null
+        }
+      },
+      {
+        "id": "EVT-000007",
+        "seq": 7,
+        "entity_id": "INC-0001",
+        "event_type": "ai_processing",
+        "actor": "reasoning:llm",
+        "role": "agent",
+        "timestamp": "2026-12-04T18:11:16.273543+00:00",
+        "note": "semantic reasoning by llm (qwen2.5:7b-instruct) in 74451 ms",
+        "before": null,
+        "after": null,
+        "data": {
+          "adapter": "llm",
+          "model": "qwen2.5:7b-instruct",
+          "ok": true,
+          "fell_back": false,
+          "error": null,
+          "manual_review": false,
+          "duration_ms": 74451,
+          "rejected": [],
+          "tokens": 915,
+          "output_id": null
+        }
+      },
+      {
+        "id": "EVT-000008",
+        "seq": 8,
+        "entity_id": "INC-0001",
+        "event_type": "ai_processing",
+        "actor": "reasoning:llm",
+        "role": "agent",
+        "timestamp": "2026-12-04T18:11:16.273561+00:00",
+        "note": "semantic reasoning by llm (qwen2.5:7b-instruct) in 68181 ms",
+        "before": null,
+        "after": null,
+        "data": {
+          "adapter": "llm",
+          "model": "qwen2.5:7b-instruct",
+          "ok": true,
+          "fell_back": false,
+          "error": null,
+          "manual_review": false,
+          "duration_ms": 68181,
+          "rejected": [],
+          "tokens": 1005,
+          "output_id": null
+        }
+      },
+      {
+        "id": "EVT-000009",
+        "seq": 9,
+        "entity_id": "INC-0001",
+        "event_type": "cause_declined",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T18:11:16.273581+00:00",
+        "note": "correlated with: no log evidence for this mechanism",
+        "before": null,
+        "after": null,
+        "data": {
+          "missing": [
+            "no log evidence for this mechanism"
+          ],
+          "candidate": {
+            "object_kind": "DestinationRule",
+            "object_name": "ledger-service",
+            "object": "DestinationRule/ledger-service",
+            "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+            "previous_value": "200",
+            "current_value": "20",
+            "change_event": "a41f9c2",
+            "change_id": "CFG-014",
+            "source": "git",
+            "repository": "infra/mesh",
+            "path": "destinationrules/ledger-service.yaml",
+            "commit_sha": "a41f9c2",
+            "author": "farhana.akter@kolapata.example",
+            "committed_at": "2026-12-02T20:01:00+00:00",
+            "merged_at": null,
+            "synced_at": null,
+            "message": "hotfix: cap ledger upstream connections during freeze",
+            "is_emergency": false,
+            "related_changes": []
+          }
+        }
+      },
+      {
+        "id": "EVT-000010",
+        "seq": 10,
+        "entity_id": "INC-0001",
+        "event_type": "status_changed",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T18:11:16.273618+00:00",
+        "note": "evidence insufficient; review requested",
+        "before": "ATTRIBUTING",
+        "after": "NEEDS_REVIEW",
+        "data": null
+      },
+      {
+        "id": "EVT-000011",
+        "seq": 11,
+        "entity_id": "INC-0001",
+        "event_type": "severity_changed",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T18:11:16.273713+00:00",
+        "note": "user-visible burn pages: tier 1 long 1h 142.0x (extrapolate) AND short 5m 142.0x both >= 14.4x",
+        "before": null,
+        "after": "SEV-1",
+        "data": null
+      }
+    ],
+    "allowed_transitions": [
+      "ATTRIBUTING",
+      "ESCALATED"
+    ],
+    "monitored": {
+      "state": "up",
+      "facts": [],
+      "note": ""
+    },
+    "dataset_context": {},
+    "kill_switch": false
+  },
+  "effects": []
+}

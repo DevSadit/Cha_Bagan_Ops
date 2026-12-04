@@ -11,6 +11,7 @@
   <div class="brand"><span class="dot-logo"></span>Cha-Bagan Ops AI <span class="muted">· incident helper for Kolapata Pay</span></div>
   <div class="top-right">
     <span id="ready" class="status-chip" title="System status">checking…</span>
+    <button id="kill" class="kill" title="Kill switch: stops every agent and drops every incident to L0 (observe only)">Kill switch: off</button>
     <input id="actor" value="sre-demo" size="10" title="Your name">
     <select id="role" title="Your role">
       <option value="sre">SRE on call</option>
@@ -62,7 +63,7 @@
       <label class="small">Filter incidents</label>
       <div class="row">
         <select id="f-sev"><option value="">Any severity</option><option>SEV-1</option><option>SEV-2</option><option>SEV-3</option></select>
-        <select id="f-status"><option value="">Any status</option><option>ATTRIBUTED</option><option>NEEDS_REVIEW</option><option>RESOLVED</option><option>ESCALATED</option></select>
+        <select id="f-status"><option value="">Any status</option><option>ATTRIBUTED</option><option>NEEDS_REVIEW</option><option>AWAITING_APPROVAL</option><option>VERIFYING</option><option>RESOLVED</option><option>ESCALATED</option></select>
       </div>
     </details>
   </aside>
@@ -76,7 +77,10 @@
         <li><b>What actually broke?</b></li>
         <li><b>How bad is it?</b></li>
       </ol>
-      <p class="muted">Try <b>A</b> first: a settings change at 02:01 made 1 in 7 payments fail.</p>
+      <p>Then it plans a <b>safe fix</b>, asks a human when it must, fixes, and checks that the fix worked.</p>
+      <p class="muted">Try <b>A</b> first: a settings change at 02:01 made 1 in 7 payments fail.<br>
+      <b>F</b>, <b>G</b> and <b>H</b> show the helper refusing to act. <b>Q</b> hides orders to the AI inside a log line.
+      For <b>R</b>, replay A and run the agent with “Faulty AI”.</p>
     </div>
   </section>
 </main>

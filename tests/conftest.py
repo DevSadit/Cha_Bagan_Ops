@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 os.environ["REASONING_ADAPTER"] = "rules"      # deterministic tests; the LLM path is tested separately
+os.environ["AGENT_STEP_DELAY_SECONDS"] = "0"
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -30,3 +31,16 @@ def replay(app, scenario, reading="part1"):
     ds = app.service.load_fixture(scenario, reading)
     r = app.service.replay(ds.id)
     return app.service.incident(r["incident_id"]) if r["incident_id"] else r
+
+
+def confirm_attribution(app, incident_id):
+    inc = app.service.incident(incident_id)
+    if (inc.get("decision") or {}).get("attribution") not in ("confirmed", "corrected"):
+        inc = app.service.decide_attribution(incident_id, "confirm", "sre-demo", "sre",
+                                             "confirm the proposed cause for this test")
+    return inc
+
+
+def create_confirmed_plan(app, incident_id):
+    confirm_attribution(app, incident_id)
+    return app.service.create_plan(incident_id)

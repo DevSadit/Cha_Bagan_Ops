@@ -13,6 +13,8 @@ EVENT_TYPES = {
     # supporting types
     "status_changed", "attribution_confirmed", "attribution_corrected", "ai_processing", "injection_flagged",
     "blast_radius_computed", "fixture_loaded", "replay_completed", "config_reloaded",
+    "approval_decided", "approval_refused", "plan_edited", "plan_superseded", "closure_refused", "autonomy_changed", "kill_switch_changed",
+    "incident_resumed", "incident_reopened", "agent_step", "agent_run_started", "agent_run_finished",
 }
 
 

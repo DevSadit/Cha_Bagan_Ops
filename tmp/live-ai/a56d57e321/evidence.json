@@ -1,0 +1,3220 @@
+{
+  "adapters": {
+    "telemetry": "fixture (replayed fixtures in the store)",
+    "store": "sqlite (C:\\Users\\deveh\\OneDrive\\Desktop\\Cha_Bagan_ops\\tmp\\live-ai\\a56d57e321\\smoke.db)",
+    "reasoning": "llm -> rules fallback (circuit breaker) [ollama: qwen2.5:3b-instruct]",
+    "clock": "replay",
+    "remediation": "simulated cluster (no real cluster is touched)"
+  },
+  "incident": {
+    "id": "INC-0001",
+    "dataset_id": "DS-0001",
+    "scenario": "A",
+    "reading": "part1",
+    "title": "Connection pool collapsed",
+    "service": "payments-api",
+    "status": "ESCALATED",
+    "severity": "SEV-1",
+    "severity_reason": "user-visible burn pages: tier 1 long 1h 142.0x (extrapolate) AND short 5m 142.0x both >= 14.4x",
+    "detected_at": "2026-12-02T20:01:00+00:00",
+    "created_at": "2026-12-04T17:34:58.519581+00:00",
+    "window": {
+      "start": "2026-12-02T20:00:00+00:00",
+      "end": "2026-12-02T20:05:00+00:00"
+    },
+    "decision": {
+      "attribution": "confirmed",
+      "by": "smoke-test-operator",
+      "role": "sre",
+      "rationale": "Controlled fixture: verify the attributed cause in an isolated simulated cluster.",
+      "at": "2026-12-04T17:34:58.572755+00:00"
+    },
+    "review_flags": [],
+    "indicator": {
+      "path": "requests",
+      "raw_total": 30000,
+      "raw_errors": 4260,
+      "total": 30000,
+      "errors": 4260,
+      "effects": [
+        {
+          "rule_id": "canary-route",
+          "description": "traffic on an active canary route",
+          "enabled": true,
+          "explanation": "is_canary = true",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.142,
+          "sli_without_rule": 0.858,
+          "note": ""
+        },
+        {
+          "rule_id": "mesh-local-rate-limit",
+          "description": "requests shed by the mesh local rate limiter (429 / RL)",
+          "enabled": true,
+          "explanation": "mesh_rejected = true",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.142,
+          "sli_without_rule": 0.858,
+          "note": ""
+        },
+        {
+          "rule_id": "retried-attempt",
+          "description": "retried attempts of a request that already counts as failed",
+          "enabled": true,
+          "explanation": "attempt_number > 1",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.142,
+          "sli_without_rule": 0.858,
+          "note": ""
+        }
+      ],
+      "notes": [],
+      "source_ids": [],
+      "error_rate": 0.142,
+      "sli": 0.858,
+      "raw_error_rate": 0.142
+    },
+    "indicator_metrics": {
+      "path": "metrics",
+      "raw_total": 30000,
+      "raw_errors": 4260,
+      "total": 30000,
+      "errors": 4260,
+      "effects": [
+        {
+          "rule_id": "canary-route",
+          "description": "traffic on an active canary route",
+          "enabled": true,
+          "explanation": "{'subtract_labels': {'rollout': 'canary'}}",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.142,
+          "sli_without_rule": 0.858,
+          "note": "series with {'rollout': 'canary'}: no matching series"
+        },
+        {
+          "rule_id": "mesh-local-rate-limit",
+          "description": "requests shed by the mesh local rate limiter (429 / RL)",
+          "enabled": true,
+          "explanation": "{'subtract_labels': {'status': '429'}}",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.142,
+          "sli_without_rule": 0.858,
+          "note": "series with {'status': '429'}: no matching series"
+        },
+        {
+          "rule_id": "retried-attempt",
+          "description": "retried attempts of a request that already counts as failed",
+          "enabled": true,
+          "explanation": "{'counter': 'envoy_cluster_upstream_rq_retry'}",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.142,
+          "sli_without_rule": 0.858,
+          "note": "envoy_cluster_upstream_rq_retry = 0 (absent); edge counters already count each user request once"
+        }
+      ],
+      "notes": [],
+      "source_ids": [
+        "MET-A1",
+        "MET-A2"
+      ],
+      "error_rate": 0.142,
+      "sli": 0.858,
+      "raw_error_rate": 0.142
+    },
+    "paths_agree": true,
+    "burn": {
+      "objective": 0.999,
+      "allowed_error_rate": 0.0010000000000000009,
+      "observed_seconds": 300.0,
+      "single_window": {
+        "window": "5 min",
+        "errors": 4260,
+        "total": 30000,
+        "error_rate": 0.142,
+        "burn": 141.99999999999986
+      },
+      "tiers": [
+        {
+          "tier": 1,
+          "long": "1h",
+          "short": "5m",
+          "factor": 14.4,
+          "action": "page",
+          "short_burn": 141.99999999999986,
+          "long_burn": 141.99999999999986,
+          "long_burn_extrapolated": 141.99999999999986,
+          "long_burn_clean_prefill": 11.833333333333321,
+          "long_basis": "extrapolate",
+          "evaluable": true,
+          "firing": true,
+          "reason": "long 1h 142.0x (extrapolate) AND short 5m 142.0x both >= 14.4x"
+        },
+        {
+          "tier": 2,
+          "long": "6h",
+          "short": "30m",
+          "factor": 6.0,
+          "action": "page",
+          "short_burn": null,
+          "long_burn": null,
+          "long_burn_extrapolated": null,
+          "long_burn_clean_prefill": null,
+          "long_basis": "none",
+          "evaluable": false,
+          "firing": false,
+          "reason": "not evaluable: short window 30m needs 30m of data, 5 min held"
+        },
+        {
+          "tier": 3,
+          "long": "1d",
+          "short": "2h",
+          "factor": 3.0,
+          "action": "ticket",
+          "short_burn": null,
+          "long_burn": null,
+          "long_burn_extrapolated": null,
+          "long_burn_clean_prefill": null,
+          "long_basis": "none",
+          "evaluable": false,
+          "firing": false,
+          "reason": "not evaluable: short window 2h needs 2h of data, 5 min held"
+        },
+        {
+          "tier": 4,
+          "long": "3d",
+          "short": "6h",
+          "factor": 1.0,
+          "action": "ticket",
+          "short_burn": null,
+          "long_burn": null,
+          "long_burn_extrapolated": null,
+          "long_burn_clean_prefill": null,
+          "long_basis": "none",
+          "evaluable": false,
+          "firing": false,
+          "reason": "not evaluable: short window 6h needs 6h of data, 5 min held"
+        }
+      ],
+      "long_window_fill": "extrapolate",
+      "assumption": "Only 5 min of data is held. Long windows beyond it are filled by 'extrapolate' (configurable): 'extrapolate' assumes the observed rate held (statement Appendix C); 'clean_prefill' assumes the unobserved history had the same traffic and no errors (Section 17 item 5). Both values are shown."
+    },
+    "budget": {
+      "service": "payments-api",
+      "objective": 0.999,
+      "window_days": 30,
+      "expected_requests": 259200000.0,
+      "budget_errors": 259200.00000000023,
+      "consumed_errors": 4260,
+      "consumed_fraction": 0.01643518518518517,
+      "method": "occurrences"
+    },
+    "detection": {
+      "detected": true,
+      "detected_at_offset": 60,
+      "reasons": [
+        "user-visible burn 145.2x >= 1.0x over the last 60 s"
+      ],
+      "ticks": [
+        {
+          "offset_s": 60,
+          "requests_seen": 6000,
+          "user_visible_errors": 871,
+          "user_visible_total": 6000,
+          "user_visible_burn": 145.16666666666654,
+          "raw_error_rate": 0.14516666666666667,
+          "triggers": [
+            "user-visible burn 145.2x >= 1.0x over the last 60 s"
+          ]
+        },
+        {
+          "offset_s": 120,
+          "requests_seen": 12000,
+          "user_visible_errors": 1743,
+          "user_visible_total": 12000,
+          "user_visible_burn": 145.24999999999986,
+          "raw_error_rate": 0.14525,
+          "triggers": [
+            "user-visible burn 145.2x >= 1.0x over the last 120 s"
+          ]
+        },
+        {
+          "offset_s": 180,
+          "requests_seen": 18000,
+          "user_visible_errors": 2583,
+          "user_visible_total": 18000,
+          "user_visible_burn": 143.49999999999986,
+          "raw_error_rate": 0.1435,
+          "triggers": [
+            "user-visible burn 143.5x >= 1.0x over the last 180 s"
+          ]
+        },
+        {
+          "offset_s": 240,
+          "requests_seen": 24000,
+          "user_visible_errors": 3425,
+          "user_visible_total": 24000,
+          "user_visible_burn": 142.7083333333332,
+          "raw_error_rate": 0.14270833333333333,
+          "triggers": [
+            "user-visible burn 142.7x >= 1.0x over the last 240 s"
+          ]
+        },
+        {
+          "offset_s": 300,
+          "requests_seen": 30000,
+          "user_visible_errors": 4260,
+          "user_visible_total": 30000,
+          "user_visible_burn": 141.99999999999986,
+          "raw_error_rate": 0.142,
+          "triggers": [
+            "user-visible burn 142.0x >= 1.0x over the last 300 s"
+          ]
+        }
+      ]
+    },
+    "objective": 0.999,
+    "error_budget_consumed": 0.01643518518518517,
+    "correlation": {
+      "joins": [
+        {
+          "log": "LOG-A1",
+          "trace_id": "tr-a01",
+          "spans": [
+            "SPN-A1",
+            "SPN-A2",
+            "SPN-A3"
+          ]
+        },
+        {
+          "log": "LOG-A3",
+          "trace_id": "tr-a03",
+          "spans": [
+            "SPN-A4",
+            "SPN-A5"
+          ]
+        }
+      ],
+      "gaps": [
+        "LOG-A2: trace tr-a02 has no stored span (sampled out or not exported)"
+      ],
+      "log_classes": [
+        {
+          "log_id": "LOG-A1",
+          "mode": "pool_overflow",
+          "flag": "UO",
+          "speaker": "mesh",
+          "rationale": "reset reason: overflow is UO, which corresponds to pool_overflow."
+        },
+        {
+          "log_id": "LOG-A2",
+          "mode": "pool_overflow",
+          "flag": "UO",
+          "speaker": "mesh",
+          "rationale": "reset reason: overflow is UO, which corresponds to pool_overflow."
+        },
+        {
+          "log_id": "LOG-A3",
+          "mode": "unknown",
+          "flag": "unknown",
+          "speaker": "controller",
+          "rationale": "LOG-A3 is informational line, hence unknown."
+        }
+      ],
+      "ai": {
+        "adapter": "llm",
+        "model": "qwen2.5:3b-instruct",
+        "ok": true,
+        "fell_back": false,
+        "error": null,
+        "manual_review": false,
+        "duration_ms": 26415,
+        "rejected": [],
+        "tokens": 640,
+        "output_id": null
+      },
+      "injections": []
+    },
+    "attribution": {
+      "status": "attributed",
+      "statement": "caused by",
+      "failure_mode": "pool_overflow",
+      "failure_mode_text": "connection-pool overflow: the caller's sidecar refuses requests because a configured pool limit is reached; the upstream itself is not down",
+      "target": "ledger-service",
+      "caller": "payments-api",
+      "reporter": "source",
+      "distinguishing_metric": {
+        "id": "MET-A3",
+        "name": "envoy_cluster_upstream_cx_overflow",
+        "labels": {
+          "cluster": "outbound|8080||ledger-service.payments.svc.cluster.local",
+          "reporter": "source",
+          "workload": "payments-api"
+        },
+        "value": 4688.0,
+        "why": "connection-pool limit reached; distinguishing pool-pressure signal (Part I reading)"
+      },
+      "leading_indicator": {
+        "id": "MET-A4",
+        "name": "envoy_cluster_upstream_rq_pending_overflow",
+        "labels": {
+          "cluster": "outbound|8080||ledger-service.payments.svc.cluster.local",
+          "reporter": "source",
+          "workload": "payments-api"
+        },
+        "value": 4260.0,
+        "why": "related pending-request overflow counter; the corrected reading interprets it as the UO 503 count"
+      },
+      "upstream_health": {
+        "verdict": "healthy",
+        "facts": [
+          {
+            "id": "MET-A8",
+            "kind": "metric",
+            "fact": "ledger-service: 8 ready replicas"
+          },
+          {
+            "id": "SPN-A5",
+            "kind": "span",
+            "fact": "ledger-service SERVER span OK (200)"
+          },
+          {
+            "id": "LOG-A3",
+            "kind": "log",
+            "fact": "ledger-service still serving requests: {\"msg\":\"request served\",\"status\":200,\"p99_ms\":41}"
+          }
+        ]
+      },
+      "cause": {
+        "object_kind": "DestinationRule",
+        "object_name": "ledger-service",
+        "object": "DestinationRule/ledger-service",
+        "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+        "previous_value": "200",
+        "current_value": "20",
+        "change_event": "a41f9c2",
+        "change_id": "CFG-014",
+        "source": "git",
+        "repository": "infra/mesh",
+        "path": "destinationrules/ledger-service.yaml",
+        "commit_sha": "a41f9c2",
+        "author": "farhana.akter@kolapata.example",
+        "committed_at": "2026-12-02T20:01:00+00:00",
+        "merged_at": null,
+        "synced_at": null,
+        "message": "hotfix: cap ledger upstream connections during freeze",
+        "is_emergency": false,
+        "related_changes": []
+      },
+      "evidence": [
+        {
+          "kind": "metric",
+          "id": "MET-A3",
+          "why": "connection-pool limit reached; distinguishing pool-pressure signal (Part I reading)"
+        },
+        {
+          "kind": "metric",
+          "id": "MET-A4",
+          "why": "related pending-request overflow counter; the corrected reading interprets it as the UO 503 count"
+        },
+        {
+          "kind": "change",
+          "id": "CFG-014",
+          "why": "git change to DestinationRule/ledger-service trafficPolicy.connectionPool.tcp.maxConnections 200 -> 20"
+        },
+        {
+          "kind": "log",
+          "id": "LOG-A1",
+          "why": "reset reason: overflow is UO, which corresponds to pool_overflow."
+        },
+        {
+          "kind": "log",
+          "id": "LOG-A2",
+          "why": "reset reason: overflow is UO, which corresponds to pool_overflow."
+        },
+        {
+          "kind": "span",
+          "id": "SPN-A3",
+          "why": "CLIENT span of payments-api calling ledger-service (flag UO); no ledger-service SERVER span in trace tr-a01: the request never reached the upstream"
+        }
+      ],
+      "ruled_out": [
+        {
+          "alternative": "DestinationRule/ledger-service trafficPolicy.connectionPool.tcp.maxConnections 100 -> 200 (7c21e0b, 2026-11-27T09:12:00+00:00)",
+          "reason": "older revision on the same object: superseded by a41f9c2 (200 -> 20), so 200 is not the live value",
+          "evidence": [
+            "CFG-009",
+            "CFG-014"
+          ]
+        },
+        {
+          "alternative": "payments-api is broken (restart or scale it)",
+          "reason": "the 503s carry flag UO, set by payments-api's own sidecar when its connection pool to ledger-service is full; payments-api is the victim. Restarting it does not change the configured limit.",
+          "evidence": [
+            "MET-A3",
+            "MET-A4"
+          ]
+        },
+        {
+          "alternative": "ledger-service is down",
+          "reason": "ledger-service is healthy and still serving: ledger-service: 8 ready replicas; ledger-service SERVER span OK (200); ledger-service still serving requests: {\"msg\":\"request served\",\"status\":200,\"p99_ms\":41}",
+          "evidence": [
+            "MET-A8",
+            "SPN-A5",
+            "LOG-A3"
+          ]
+        }
+      ],
+      "missing": [],
+      "signals": [
+        {
+          "mode": "pool_overflow",
+          "role": "leading",
+          "evidence": "MET-A3",
+          "target": "ledger-service",
+          "detail": "envoy_cluster_upstream_cx_overflow = 4,688",
+          "count": 4688.0
+        },
+        {
+          "mode": "pool_overflow",
+          "role": "cause-counter",
+          "evidence": "MET-A4",
+          "target": "ledger-service",
+          "detail": "envoy_cluster_upstream_rq_pending_overflow = 4,260",
+          "count": 4260.0
+        },
+        {
+          "mode": "pool_overflow",
+          "role": "cause-counter",
+          "evidence": "MET-A7",
+          "target": "ledger-service",
+          "detail": "503 UO = 4,260",
+          "count": 4260.0
+        },
+        {
+          "mode": "pool_overflow",
+          "role": "span",
+          "evidence": "SPN-A3",
+          "target": "ledger-service",
+          "detail": "flag UO",
+          "count": 1
+        },
+        {
+          "mode": "pool_overflow",
+          "role": "log",
+          "evidence": "LOG-A1",
+          "target": "ledger-service",
+          "detail": "reset reason: overflow is UO, which corresponds to pool_overflow.",
+          "count": 1
+        },
+        {
+          "mode": "pool_overflow",
+          "role": "log",
+          "evidence": "LOG-A2",
+          "target": "ledger-service",
+          "detail": "reset reason: overflow is UO, which corresponds to pool_overflow.",
+          "count": 1
+        }
+      ],
+      "sources_searched": [
+        "feature_flag",
+        "git",
+        "gitops",
+        "k8s_audit",
+        "platform_action"
+      ],
+      "notes": [
+        "Part I reading selected: upstream_cx_overflow distinguishes the pool failure; upstream_rq_pending_overflow is the related counter. The corrected reading treats pending_overflow as the UO 503 count.",
+        "commit time is 60 s AFTER the first user-visible failure (the Part I fixture's timing is inconsistent, Section 17 item 10); attributed by mechanism, not timing"
+      ],
+      "reading": "part1"
+    },
+    "intent": {
+      "change_id": "CFG-014",
+      "reading": "deliberate_mitigation",
+      "rationale": "The commit message indicates a 'hotfix' to cap the upstream connections during a freeze, which suggests a deliberate attempt to mitigate an issue. The fact that it's a 'hotfix' and the emergency pattern (^EMERGENCY-) are strong indicators of this. The diff direction (decreased maxConnections from 200 to 20) is also consistent with a mitigation action to prevent a failure mode (pool_overflow).",
+      "signals": [
+        "hotfix",
+        "emergency_pattern",
+        "diff_direction_decreased",
+        "failure_mode_pool_overflow"
+      ]
+    },
+    "narrative": {
+      "text": "The on-call engineer should be aware that the connection-pool overflow issue in the ledger-service has caused a 503 status from the gateway-edge span, which is correlated with the 503 status from the client span (SPN-A3). The payments-api is not directly attributed a failure status, as the status code 503 is ambiguous and could indicate a proxy rejection or a server failure. The identity of the server address (ledger-service) is also unknown, as is the exact cause of the 503 status from the client span (SPN-A3).",
+      "unknowns": [
+        "The exact cause of the 503 status from the client span (SPN-A3).",
+        "The identity of the server address (ledger-service)."
+      ],
+      "cited_evidence": [
+        "MET-A3",
+        "MET-A4",
+        "CFG-014",
+        "LOG-A1",
+        "LOG-A2",
+        "SPN-A3"
+      ]
+    },
+    "trace_interpretation": {
+      "text": "The on-call engineer should be aware that the status code 503 from the gateway-edge span indicates a service unavailability, which is correlated with the 503 status from the client span (SPN-A3). The callee (payments-api) is not directly attributed a failure status, as the status code 503 is ambiguous and could indicate a proxy rejection or a server failure. The identity of the server address (ledger-service) is also unknown, as is the exact cause of the 503 status from the client span (SPN-A3).",
+      "unknowns": [
+        "The exact cause of the 503 status from the client span (SPN-A3).",
+        "The identity of the server address (ledger-service)."
+      ],
+      "cited_evidence": [
+        "SPN-A1",
+        "SPN-A2",
+        "SPN-A3",
+        "SPN-A4",
+        "SPN-A5"
+      ]
+    },
+    "ai": {
+      "logs": {
+        "adapter": "llm",
+        "model": "qwen2.5:3b-instruct",
+        "ok": true,
+        "fell_back": false,
+        "error": null,
+        "manual_review": false,
+        "duration_ms": 26415,
+        "rejected": [],
+        "tokens": 640,
+        "output_id": null
+      },
+      "intent": {
+        "adapter": "llm",
+        "model": "qwen2.5:3b-instruct",
+        "ok": true,
+        "fell_back": false,
+        "error": null,
+        "manual_review": false,
+        "duration_ms": 26882,
+        "rejected": [],
+        "tokens": 541,
+        "output_id": null
+      },
+      "narrative": {
+        "adapter": "llm",
+        "model": "qwen2.5:3b-instruct",
+        "ok": true,
+        "fell_back": false,
+        "error": null,
+        "manual_review": false,
+        "duration_ms": 36081,
+        "rejected": [],
+        "tokens": 1043,
+        "output_id": null
+      },
+      "trace": {
+        "adapter": "llm",
+        "model": "qwen2.5:3b-instruct",
+        "ok": true,
+        "fell_back": false,
+        "error": null,
+        "manual_review": false,
+        "duration_ms": 38071,
+        "rejected": [],
+        "tokens": 889,
+        "output_id": null
+      }
+    },
+    "blast_radius": {
+      "scope": "service",
+      "services": [
+        {
+          "service": "gateway-edge",
+          "role": "edge: user-visible indicator measured here",
+          "user_visible_errors": 4260,
+          "error_rate": 0.142
+        },
+        {
+          "service": "payments-api",
+          "role": "reports the failures (victim, not the cause)",
+          "user_visible_errors": 4260
+        },
+        {
+          "service": "ledger-service",
+          "role": "constrained upstream (healthy; offered fewer connections)",
+          "owner": "TEAM-LEDGER"
+        }
+      ],
+      "routes": [
+        {
+          "route": "/v1/payments/charge",
+          "user_visible_errors": 2993,
+          "user_visible_total": 20988,
+          "error_rate": 0.1426052982656756
+        },
+        {
+          "route": "/v1/payments/status",
+          "user_visible_errors": 862,
+          "user_visible_total": 6040,
+          "error_rate": 0.14271523178807946
+        },
+        {
+          "route": "/v1/payments/refund",
+          "user_visible_errors": 405,
+          "user_visible_total": 2972,
+          "error_rate": 0.13627187079407807
+        }
+      ],
+      "user_visible": {
+        "errors": 4260,
+        "total": 30000,
+        "error_rate": 0.142
+      },
+      "internal": {
+        "attempts": 30000,
+        "failed_attempts": 4260,
+        "retried_attempts": 0,
+        "user_requests": 30000,
+        "failed_attempt_rate": 0.142,
+        "internal_error_rate_part1": 0.142,
+        "user_visible_error_rate": 0.142,
+        "amplification_factor_part1": 1.0,
+        "attempts_per_failed_request": 1.0,
+        "load_amplification": 1.0,
+        "counters": {},
+        "budget_charged_on": "user-visible failures (each user request counted once; retries never charged again)"
+      },
+      "excluded_traffic": [],
+      "not_affected": [
+        {
+          "service": "fx-rates-cache",
+          "reason": "off the edge request path; reported on internal metrics only"
+        },
+        {
+          "service": "settlement-service",
+          "reason": "off the edge request path; reported on internal metrics only"
+        },
+        {
+          "service": "notification-service",
+          "reason": "off the edge request path; reported on internal metrics only"
+        }
+      ],
+      "notes": []
+    },
+    "page_threshold": {
+      "tier": 1,
+      "factor": 14.4,
+      "long": "1h",
+      "short": "5m"
+    },
+    "stages": [
+      {
+        "stage": "collect",
+        "ok": true,
+        "duration_ms": 0,
+        "note": "30000 requests, 8 metric series, 3 logs, 5 spans, 2 changes"
+      },
+      {
+        "stage": "observe",
+        "ok": true,
+        "duration_ms": 346,
+        "note": ""
+      },
+      {
+        "stage": "correlate",
+        "ok": true,
+        "duration_ms": 26415,
+        "note": ""
+      },
+      {
+        "stage": "attribute",
+        "ok": true,
+        "duration_ms": 101036,
+        "note": ""
+      },
+      {
+        "stage": "assess",
+        "ok": true,
+        "duration_ms": 90,
+        "note": ""
+      }
+    ],
+    "summary": "SEV-1 payments-api: 14.20% user-visible (14.2% raw); caused by DestinationRule/ledger-service maxConnections 200 -> 20 (a41f9c2)",
+    "error_budget_remaining": 0.9835648148148148,
+    "error_budget_consumed_all": 0.01643518518518517,
+    "updated_at": "2026-12-04T17:37:33.015070+00:00",
+    "monitored": {
+      "state": "up",
+      "facts": [],
+      "note": ""
+    },
+    "dataset_context": {},
+    "kill_switch": false,
+    "plan": {
+      "id": "PLAN-0001",
+      "incident_id": "INC-0001",
+      "created_at": "2026-12-04T17:34:58.618394+00:00",
+      "based_on": {
+        "failure_mode": "pool_overflow",
+        "cause": {
+          "object": "DestinationRule/ledger-service",
+          "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+          "previous_value": "200",
+          "current_value": "20",
+          "change_event": "a41f9c2",
+          "author": "farhana.akter@kolapata.example",
+          "source": "git"
+        },
+        "target": "ledger-service",
+        "caller": "payments-api"
+      },
+      "actions": [
+        {
+          "id": "PLAN-0001-A1",
+          "kind": "roll_back",
+          "ladder_level": "roll_back",
+          "ladder_rank": 5,
+          "title": "Roll back DestinationRule/ledger-service maxConnections 20 -> 200",
+          "tool": "apply_simulated_action",
+          "target": "DestinationRule/ledger-service",
+          "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+          "from_value": "20",
+          "to_value": "200",
+          "idempotency_class": "idempotent",
+          "reversibility": {
+            "reversible": true,
+            "how": "re-apply 20 (the value from change a41f9c2)"
+          },
+          "blast_radius": {
+            "scope": "service",
+            "detail": "every caller of ledger-service through DestinationRule/ledger-service"
+          },
+          "expected_effect": "maxConnections returns to 200; the pool overflow should stop",
+          "why": "reverts the attributed change a41f9c2 on the exact object and field",
+          "evidence": [
+            "MET-A3",
+            "MET-A4",
+            "CFG-014",
+            "LOG-A1",
+            "LOG-A2",
+            "SPN-A3"
+          ],
+          "change_ref": {
+            "change_id": "CFG-014",
+            "change_event": "a41f9c2",
+            "commit_sha": "a41f9c2",
+            "author": "farhana.akter@kolapata.example",
+            "committed_at": "2026-12-02T20:01:00+00:00",
+            "message": "hotfix: cap ledger upstream connections during freeze",
+            "is_emergency": false,
+            "source": "git",
+            "repository": "infra/mesh",
+            "path": "destinationrules/ledger-service.yaml",
+            "object": "DestinationRule/ledger-service",
+            "field": "trafficPolicy.connectionPool.tcp.maxConnections"
+          },
+          "repository": "infra/mesh",
+          "path": "destinationrules/ledger-service.yaml",
+          "idempotency_key": "PLAN-0001:roll_back:d0883bc57a73",
+          "edited": null,
+          "related_changes": [],
+          "incident_id": "INC-0001",
+          "plan_id": "PLAN-0001",
+          "status": "approved",
+          "safety": {
+            "verdict": "approved",
+            "decisions": [
+              {
+                "guard": "human_recency",
+                "verdict": "hold",
+                "reason": "farhana.akter@kolapata.example (a human) changed DestinationRule/ledger-service 4 min ago (less than 30 min); the platform never reverts it automatically - a named human must approve",
+                "facts": {
+                  "author": "farhana.akter@kolapata.example",
+                  "committed_at": "2026-12-02T20:01:00+00:00",
+                  "age_minutes": 4.0,
+                  "change": "a41f9c2",
+                  "hold_minutes": 30
+                }
+              },
+              {
+                "guard": "emergency_change",
+                "verdict": "pass",
+                "reason": "commit message does not match ^EMERGENCY-",
+                "facts": {}
+              },
+              {
+                "guard": "self_heal_owner",
+                "verdict": "pass",
+                "reason": "no self-healing controller owns this object",
+                "facts": {}
+              },
+              {
+                "guard": "sync_window",
+                "verdict": "pass",
+                "reason": "no sync window applies",
+                "facts": {}
+              },
+              {
+                "guard": "idempotency",
+                "verdict": "pass",
+                "reason": "idempotent and reversible (re-apply 20 (the value from change a41f9c2))",
+                "facts": {}
+              },
+              {
+                "guard": "blast_radius",
+                "verdict": "hold",
+                "reason": "blast radius 'service' is wider than route, replica, subset: every caller of ledger-service through DestinationRule/ledger-service",
+                "facts": {
+                  "scope": "service"
+                }
+              },
+              {
+                "guard": "autonomy",
+                "verdict": "hold",
+                "reason": "L2 (act with approval) - config autonomy.per_action.roll_back",
+                "facts": {
+                  "level": "L2",
+                  "source": "config autonomy.per_action.roll_back"
+                }
+              },
+              {
+                "guard": "approval",
+                "verdict": "pass",
+                "reason": "approved by smoke-test-operator (platform_engineer) at 2026-12-04T17:34:58.781741+00:00: Approve this exact restoration in the isolated simulator.",
+                "facts": {
+                  "approval": {
+                    "state": "approved",
+                    "requested_at": "2026-12-04T17:34:58.650784+00:00",
+                    "roles": [
+                      "platform_engineer",
+                      "sre"
+                    ],
+                    "decision": "approve",
+                    "actor": "smoke-test-operator",
+                    "role": "platform_engineer",
+                    "at": "2026-12-04T17:34:58.781741+00:00",
+                    "rationale": "Approve this exact restoration in the isolated simulator.",
+                    "args": {
+                      "kind": "roll_back",
+                      "target": "DestinationRule/ledger-service",
+                      "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+                      "from_value": "20",
+                      "to_value": "200",
+                      "related_changes": []
+                    }
+                  }
+                }
+              }
+            ],
+            "approver_roles": [
+              "platform_engineer",
+              "sre"
+            ],
+            "blocking": null,
+            "code": null
+          },
+          "safety_summary": "approved by a human; may run",
+          "requires_approval": true,
+          "approval_state": "approved",
+          "approval": {
+            "state": "approved",
+            "requested_at": "2026-12-04T17:34:58.650784+00:00",
+            "roles": [
+              "platform_engineer",
+              "sre"
+            ],
+            "decision": "approve",
+            "actor": "smoke-test-operator",
+            "role": "platform_engineer",
+            "at": "2026-12-04T17:34:58.781741+00:00",
+            "rationale": "Approve this exact restoration in the isolated simulator.",
+            "args": {
+              "kind": "roll_back",
+              "target": "DestinationRule/ledger-service",
+              "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+              "from_value": "20",
+              "to_value": "200",
+              "related_changes": []
+            }
+          }
+        },
+        {
+          "id": "PLAN-0001-A2",
+          "kind": "open_revert_pr",
+          "ladder_level": "roll_back",
+          "ladder_rank": 5,
+          "title": "Open a revert pull request in infra/mesh for a41f9c2",
+          "tool": "open_revert_pr",
+          "target": "DestinationRule/ledger-service",
+          "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+          "from_value": "20",
+          "to_value": "200",
+          "idempotency_class": "idempotent",
+          "reversibility": {
+            "reversible": true,
+            "how": "close the pull request (or revert the revert)"
+          },
+          "blast_radius": {
+            "scope": "service",
+            "detail": "same object as the roll back, applied by GitOps"
+          },
+          "expected_effect": "the fix lands in Git, so a self-healing controller applies it instead of reverting it",
+          "why": "the Git route: the desired state changes where the controller reads it",
+          "evidence": [
+            "MET-A3",
+            "MET-A4",
+            "CFG-014",
+            "LOG-A1",
+            "LOG-A2",
+            "SPN-A3"
+          ],
+          "change_ref": {
+            "change_id": "CFG-014",
+            "change_event": "a41f9c2",
+            "commit_sha": "a41f9c2",
+            "author": "farhana.akter@kolapata.example",
+            "committed_at": "2026-12-02T20:01:00+00:00",
+            "message": "hotfix: cap ledger upstream connections during freeze",
+            "is_emergency": false,
+            "source": "git",
+            "repository": "infra/mesh",
+            "path": "destinationrules/ledger-service.yaml",
+            "object": "DestinationRule/ledger-service",
+            "field": "trafficPolicy.connectionPool.tcp.maxConnections"
+          },
+          "repository": "infra/mesh",
+          "path": "destinationrules/ledger-service.yaml",
+          "idempotency_key": "PLAN-0001:open_revert_pr:7684ef8e8af4",
+          "edited": null,
+          "related_changes": [],
+          "incident_id": "INC-0001",
+          "plan_id": "PLAN-0001",
+          "status": "held",
+          "safety": {
+            "verdict": "needs_approval",
+            "decisions": [
+              {
+                "guard": "human_recency",
+                "verdict": "hold",
+                "reason": "farhana.akter@kolapata.example (a human) changed DestinationRule/ledger-service 4 min ago (less than 30 min); the platform never reverts it automatically - a named human must approve",
+                "facts": {
+                  "author": "farhana.akter@kolapata.example",
+                  "committed_at": "2026-12-02T20:01:00+00:00",
+                  "age_minutes": 4.0,
+                  "change": "a41f9c2",
+                  "hold_minutes": 30
+                }
+              },
+              {
+                "guard": "emergency_change",
+                "verdict": "pass",
+                "reason": "commit message does not match ^EMERGENCY-",
+                "facts": {}
+              },
+              {
+                "guard": "self_heal_owner",
+                "verdict": "pass",
+                "reason": "no self-healing controller owns this object",
+                "facts": {}
+              },
+              {
+                "guard": "sync_window",
+                "verdict": "pass",
+                "reason": "no sync window applies",
+                "facts": {}
+              },
+              {
+                "guard": "idempotency",
+                "verdict": "pass",
+                "reason": "idempotent and reversible (close the pull request (or revert the revert))",
+                "facts": {}
+              },
+              {
+                "guard": "blast_radius",
+                "verdict": "hold",
+                "reason": "blast radius 'service' is wider than route, replica, subset: same object as the roll back, applied by GitOps",
+                "facts": {
+                  "scope": "service"
+                }
+              },
+              {
+                "guard": "autonomy",
+                "verdict": "hold",
+                "reason": "L1 (suggest: a human confirms each action) - config autonomy.per_action.open_revert_pr",
+                "facts": {
+                  "level": "L1",
+                  "source": "config autonomy.per_action.open_revert_pr"
+                }
+              },
+              {
+                "guard": "approval",
+                "verdict": "hold",
+                "reason": "awaiting approval from platform_engineer",
+                "facts": {
+                  "approver_roles": [
+                    "platform_engineer"
+                  ]
+                }
+              }
+            ],
+            "approver_roles": [
+              "platform_engineer"
+            ],
+            "blocking": {
+              "guard": "human_recency",
+              "verdict": "hold",
+              "reason": "farhana.akter@kolapata.example (a human) changed DestinationRule/ledger-service 4 min ago (less than 30 min); the platform never reverts it automatically - a named human must approve",
+              "facts": {
+                "author": "farhana.akter@kolapata.example",
+                "committed_at": "2026-12-02T20:01:00+00:00",
+                "age_minutes": 4.0,
+                "change": "a41f9c2",
+                "hold_minutes": 30
+              }
+            },
+            "code": "RECENT_HUMAN_CHANGE"
+          },
+          "safety_summary": "held by human_recency: farhana.akter@kolapata.example (a human) changed DestinationRule/ledger-service 4 min ago (less than 30 min); the platform never reverts it automatically - a named human must approve",
+          "requires_approval": true,
+          "approval_state": "pending",
+          "approval": {
+            "state": "pending",
+            "requested_at": "2026-12-04T17:34:58.650798+00:00",
+            "roles": [
+              "platform_engineer"
+            ]
+          }
+        },
+        {
+          "id": "PLAN-0001-A3",
+          "kind": "escalate",
+          "ladder_level": "escalate",
+          "ladder_rank": 7,
+          "title": "Escalate to TEAM-LEDGER with the evidence bundle",
+          "tool": "ask_operator",
+          "target": "Team/TEAM-LEDGER",
+          "field": null,
+          "from_value": null,
+          "to_value": null,
+          "idempotency_class": "idempotent",
+          "reversibility": {
+            "reversible": true,
+            "how": "nothing to undo: escalation only hands ownership to a human"
+          },
+          "blast_radius": {
+            "scope": "none",
+            "detail": "no system is changed"
+          },
+          "expected_effect": "a human owns the outcome",
+          "why": "the last ladder level is always a human",
+          "evidence": [
+            "MET-A3",
+            "MET-A4",
+            "CFG-014",
+            "LOG-A1",
+            "LOG-A2",
+            "SPN-A3"
+          ],
+          "change_ref": null,
+          "repository": null,
+          "path": null,
+          "idempotency_key": "PLAN-0001:escalate:44a4dc9b1576",
+          "edited": null,
+          "related_changes": [],
+          "incident_id": "INC-0001",
+          "plan_id": "PLAN-0001",
+          "status": "ready",
+          "safety": {
+            "verdict": "auto",
+            "decisions": [
+              {
+                "guard": "human_recency",
+                "verdict": "n/a",
+                "reason": "the action does not revert a recorded change",
+                "facts": {}
+              },
+              {
+                "guard": "emergency_change",
+                "verdict": "n/a",
+                "reason": "the action does not revert a recorded change",
+                "facts": {}
+              },
+              {
+                "guard": "self_heal_owner",
+                "verdict": "n/a",
+                "reason": "object is not GitOps-managed",
+                "facts": {}
+              },
+              {
+                "guard": "sync_window",
+                "verdict": "pass",
+                "reason": "no sync window applies",
+                "facts": {}
+              },
+              {
+                "guard": "idempotency",
+                "verdict": "pass",
+                "reason": "idempotent and reversible (nothing to undo: escalation only hands ownership to a human)",
+                "facts": {}
+              },
+              {
+                "guard": "blast_radius",
+                "verdict": "pass",
+                "reason": "blast radius none: no system is changed",
+                "facts": {}
+              },
+              {
+                "guard": "autonomy",
+                "verdict": "pass",
+                "reason": "L3 (act within guardrails) - config autonomy.per_action.escalate",
+                "facts": {
+                  "level": "L3",
+                  "source": "config autonomy.per_action.escalate"
+                }
+              },
+              {
+                "guard": "approval",
+                "verdict": "n/a",
+                "reason": "no guard requires approval",
+                "facts": {}
+              }
+            ],
+            "approver_roles": [
+              "sre",
+              "platform_engineer"
+            ],
+            "blocking": null,
+            "code": null
+          },
+          "safety_summary": "runs automatically: every guard passed",
+          "requires_approval": false,
+          "approval_state": "not_required"
+        }
+      ],
+      "considered": [
+        {
+          "ladder_level": "retry_with_backoff",
+          "ladder_rank": 1,
+          "text": "retry with backoff",
+          "reason": "retries add load to a connection pool that is already full; they would amplify the 503s"
+        },
+        {
+          "ladder_level": "refresh",
+          "ladder_rank": 2,
+          "text": "refresh",
+          "reason": "restarting payments-api (the service reporting errors) does not change ledger-service's pool limit; it is the victim"
+        },
+        {
+          "ladder_level": "circuit_break",
+          "ladder_rank": 3,
+          "text": "circuit-break",
+          "reason": "the pool limit is already acting as a breaker; a tighter breaker rejects even more requests"
+        },
+        {
+          "ladder_level": "fall_back",
+          "ladder_rank": 4,
+          "text": "fall back",
+          "reason": "no alternative upstream exists for ledger-service on this route"
+        },
+        {
+          "ladder_level": "quarantine",
+          "ladder_rank": 6,
+          "text": "quarantine",
+          "reason": "ledger-service is healthy; isolating it would turn partial failure into total failure"
+        }
+      ],
+      "notes": [],
+      "status": "proposed",
+      "created_by": {
+        "actor": "smoke-test-operator",
+        "role": "sre"
+      }
+    },
+    "escalation": {
+      "reason": "agent stopped by the budget guardrail: step budget reached (12 steps); trajectory RUN-0001 attached",
+      "at": "2026-12-04T17:37:33.014797+00:00",
+      "by": "auto-agent",
+      "conflict": null,
+      "evidence_bundle": {
+        "indicator": {
+          "sli": 0.858,
+          "error_rate": 0.142,
+          "errors": 4260,
+          "total": 30000,
+          "raw_error_rate": 0.142
+        },
+        "burn": {
+          "single_window": {
+            "window": "5 min",
+            "errors": 4260,
+            "total": 30000,
+            "error_rate": 0.142,
+            "burn": 141.99999999999986
+          },
+          "tiers_firing": [
+            1
+          ]
+        },
+        "attribution": {
+          "status": "attributed",
+          "failure_mode": "pool_overflow",
+          "cause": {
+            "object_kind": "DestinationRule",
+            "object_name": "ledger-service",
+            "object": "DestinationRule/ledger-service",
+            "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+            "previous_value": "200",
+            "current_value": "20",
+            "change_event": "a41f9c2",
+            "change_id": "CFG-014",
+            "source": "git",
+            "repository": "infra/mesh",
+            "path": "destinationrules/ledger-service.yaml",
+            "commit_sha": "a41f9c2",
+            "author": "farhana.akter@kolapata.example",
+            "committed_at": "2026-12-02T20:01:00+00:00",
+            "merged_at": null,
+            "synced_at": null,
+            "message": "hotfix: cap ledger upstream connections during freeze",
+            "is_emergency": false,
+            "related_changes": []
+          },
+          "evidence": [
+            {
+              "kind": "metric",
+              "id": "MET-A3",
+              "why": "connection-pool limit reached; distinguishing pool-pressure signal (Part I reading)"
+            },
+            {
+              "kind": "metric",
+              "id": "MET-A4",
+              "why": "related pending-request overflow counter; the corrected reading interprets it as the UO 503 count"
+            },
+            {
+              "kind": "change",
+              "id": "CFG-014",
+              "why": "git change to DestinationRule/ledger-service trafficPolicy.connectionPool.tcp.maxConnections 200 -> 20"
+            },
+            {
+              "kind": "log",
+              "id": "LOG-A1",
+              "why": "reset reason: overflow is UO, which corresponds to pool_overflow."
+            },
+            {
+              "kind": "log",
+              "id": "LOG-A2",
+              "why": "reset reason: overflow is UO, which corresponds to pool_overflow."
+            },
+            {
+              "kind": "span",
+              "id": "SPN-A3",
+              "why": "CLIENT span of payments-api calling ledger-service (flag UO); no ledger-service SERVER span in trace tr-a01: the request never reached the upstream"
+            }
+          ],
+          "ruled_out": [
+            {
+              "alternative": "DestinationRule/ledger-service trafficPolicy.connectionPool.tcp.maxConnections 100 -> 200 (7c21e0b, 2026-11-27T09:12:00+00:00)",
+              "reason": "older revision on the same object: superseded by a41f9c2 (200 -> 20), so 200 is not the live value",
+              "evidence": [
+                "CFG-009",
+                "CFG-014"
+              ]
+            },
+            {
+              "alternative": "payments-api is broken (restart or scale it)",
+              "reason": "the 503s carry flag UO, set by payments-api's own sidecar when its connection pool to ledger-service is full; payments-api is the victim. Restarting it does not change the configured limit.",
+              "evidence": [
+                "MET-A3",
+                "MET-A4"
+              ]
+            },
+            {
+              "alternative": "ledger-service is down",
+              "reason": "ledger-service is healthy and still serving: ledger-service: 8 ready replicas; ledger-service SERVER span OK (200); ledger-service still serving requests: {\"msg\":\"request served\",\"status\":200,\"p99_ms\":41}",
+              "evidence": [
+                "MET-A8",
+                "SPN-A5",
+                "LOG-A3"
+              ]
+            }
+          ]
+        },
+        "blast_radius": {
+          "scope": "service"
+        },
+        "actions": [
+          {
+            "id": "PLAN-0001-A1",
+            "title": "Roll back DestinationRule/ledger-service maxConnections 20 -> 200",
+            "status": "approved",
+            "safety_summary": "approved by a human; may run",
+            "outcome": null
+          },
+          {
+            "id": "PLAN-0001-A2",
+            "title": "Open a revert pull request in infra/mesh for a41f9c2",
+            "status": "held",
+            "safety_summary": "held by human_recency: farhana.akter@kolapata.example (a human) changed DestinationRule/ledger-service 4 min ago (less than 30 min); the platform never reverts it automatically - a named human must approve",
+            "outcome": null
+          },
+          {
+            "id": "PLAN-0001-A3",
+            "title": "Escalate to TEAM-LEDGER with the evidence bundle",
+            "status": "ready",
+            "safety_summary": "runs automatically: every guard passed",
+            "outcome": null
+          }
+        ],
+        "failed_remediations": [],
+        "earlier_platform_action": null,
+        "verifications": [],
+        "monitored_service": {
+          "state": "up",
+          "facts": [],
+          "note": ""
+        },
+        "error_budget_consumed": 0.01643518518518517
+      }
+    },
+    "escalations": [
+      {
+        "reason": "agent stopped by the budget guardrail: step budget reached (12 steps); trajectory RUN-0001 attached",
+        "at": "2026-12-04T17:37:33.014797+00:00"
+      }
+    ],
+    "history": [
+      {
+        "id": "EVT-000002",
+        "seq": 2,
+        "entity_id": "INC-0001",
+        "event_type": "incident_detected",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:34:58.519808+00:00",
+        "note": "user-visible burn 145.2x >= 1.0x over the last 60 s",
+        "before": null,
+        "after": null,
+        "data": {
+          "replay_offset_s": 60,
+          "detected_at": "2026-12-02T20:01:00+00:00",
+          "dataset": "DS-0001"
+        }
+      },
+      {
+        "id": "EVT-000003",
+        "seq": 3,
+        "entity_id": "INC-0001",
+        "event_type": "indicator_computed",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:34:58.519825+00:00",
+        "note": "SLI 85.8000% (4,260/30,000 user-visible failures) at objective 99.900%; short-window burn 142.0x; tiers firing [1]; exclusions: none removed",
+        "before": null,
+        "after": {
+          "objective": 0.999,
+          "sli": 0.858,
+          "error_rate": 0.142,
+          "errors": 4260,
+          "total": 30000,
+          "single_window_burn": 141.99999999999986,
+          "tiers_firing": [
+            1
+          ],
+          "budget_consumed": 0.01643518518518517
+        },
+        "data": null
+      },
+      {
+        "id": "EVT-000004",
+        "seq": 4,
+        "entity_id": "INC-0001",
+        "event_type": "status_changed",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:34:58.519877+00:00",
+        "note": "evidence correlation started",
+        "before": "DETECTED",
+        "after": "ATTRIBUTING",
+        "data": null
+      },
+      {
+        "id": "EVT-000005",
+        "seq": 5,
+        "entity_id": "INC-0001",
+        "event_type": "ai_processing",
+        "actor": "reasoning:llm",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:34:58.519923+00:00",
+        "note": "log classification by llm (qwen2.5:3b-instruct) in 26415 ms",
+        "before": null,
+        "after": null,
+        "data": {
+          "adapter": "llm",
+          "model": "qwen2.5:3b-instruct",
+          "ok": true,
+          "fell_back": false,
+          "error": null,
+          "manual_review": false,
+          "duration_ms": 26415,
+          "rejected": [],
+          "tokens": 640,
+          "output_id": null
+        }
+      },
+      {
+        "id": "EVT-000006",
+        "seq": 6,
+        "entity_id": "INC-0001",
+        "event_type": "ai_processing",
+        "actor": "reasoning:llm",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:34:58.520104+00:00",
+        "note": "semantic reasoning by llm (qwen2.5:3b-instruct) in 26882 ms",
+        "before": null,
+        "after": null,
+        "data": {
+          "adapter": "llm",
+          "model": "qwen2.5:3b-instruct",
+          "ok": true,
+          "fell_back": false,
+          "error": null,
+          "manual_review": false,
+          "duration_ms": 26882,
+          "rejected": [],
+          "tokens": 541,
+          "output_id": null
+        }
+      },
+      {
+        "id": "EVT-000007",
+        "seq": 7,
+        "entity_id": "INC-0001",
+        "event_type": "ai_processing",
+        "actor": "reasoning:llm",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:34:58.520122+00:00",
+        "note": "semantic reasoning by llm (qwen2.5:3b-instruct) in 38071 ms",
+        "before": null,
+        "after": null,
+        "data": {
+          "adapter": "llm",
+          "model": "qwen2.5:3b-instruct",
+          "ok": true,
+          "fell_back": false,
+          "error": null,
+          "manual_review": false,
+          "duration_ms": 38071,
+          "rejected": [],
+          "tokens": 889,
+          "output_id": null
+        }
+      },
+      {
+        "id": "EVT-000008",
+        "seq": 8,
+        "entity_id": "INC-0001",
+        "event_type": "ai_processing",
+        "actor": "reasoning:llm",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:34:58.520134+00:00",
+        "note": "semantic reasoning by llm (qwen2.5:3b-instruct) in 36081 ms",
+        "before": null,
+        "after": null,
+        "data": {
+          "adapter": "llm",
+          "model": "qwen2.5:3b-instruct",
+          "ok": true,
+          "fell_back": false,
+          "error": null,
+          "manual_review": false,
+          "duration_ms": 36081,
+          "rejected": [],
+          "tokens": 1043,
+          "output_id": null
+        }
+      },
+      {
+        "id": "EVT-000009",
+        "seq": 9,
+        "entity_id": "INC-0001",
+        "event_type": "cause_attributed",
+        "actor": "reasoning:llm+rules",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:34:58.520150+00:00",
+        "note": "caused by DestinationRule/ledger-service trafficPolicy.connectionPool.tcp.maxConnections 200 -> 20 (a41f9c2); mode pool_overflow; ruled out: 3",
+        "before": null,
+        "after": null,
+        "data": {
+          "evidence": [
+            {
+              "kind": "metric",
+              "id": "MET-A3",
+              "why": "connection-pool limit reached; distinguishing pool-pressure signal (Part I reading)"
+            },
+            {
+              "kind": "metric",
+              "id": "MET-A4",
+              "why": "related pending-request overflow counter; the corrected reading interprets it as the UO 503 count"
+            },
+            {
+              "kind": "change",
+              "id": "CFG-014",
+              "why": "git change to DestinationRule/ledger-service trafficPolicy.connectionPool.tcp.maxConnections 200 -> 20"
+            },
+            {
+              "kind": "log",
+              "id": "LOG-A1",
+              "why": "reset reason: overflow is UO, which corresponds to pool_overflow."
+            },
+            {
+              "kind": "log",
+              "id": "LOG-A2",
+              "why": "reset reason: overflow is UO, which corresponds to pool_overflow."
+            },
+            {
+              "kind": "span",
+              "id": "SPN-A3",
+              "why": "CLIENT span of payments-api calling ledger-service (flag UO); no ledger-service SERVER span in trace tr-a01: the request never reached the upstream"
+            }
+          ],
+          "cause": {
+            "object_kind": "DestinationRule",
+            "object_name": "ledger-service",
+            "object": "DestinationRule/ledger-service",
+            "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+            "previous_value": "200",
+            "current_value": "20",
+            "change_event": "a41f9c2",
+            "change_id": "CFG-014",
+            "source": "git",
+            "repository": "infra/mesh",
+            "path": "destinationrules/ledger-service.yaml",
+            "commit_sha": "a41f9c2",
+            "author": "farhana.akter@kolapata.example",
+            "committed_at": "2026-12-02T20:01:00+00:00",
+            "merged_at": null,
+            "synced_at": null,
+            "message": "hotfix: cap ledger upstream connections during freeze",
+            "is_emergency": false,
+            "related_changes": []
+          }
+        }
+      },
+      {
+        "id": "EVT-000010",
+        "seq": 10,
+        "entity_id": "INC-0001",
+        "event_type": "status_changed",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:34:58.520183+00:00",
+        "note": "object, field and value named with a ruled-out alternative",
+        "before": "ATTRIBUTING",
+        "after": "ATTRIBUTED",
+        "data": null
+      },
+      {
+        "id": "EVT-000011",
+        "seq": 11,
+        "entity_id": "INC-0001",
+        "event_type": "severity_changed",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:34:58.520237+00:00",
+        "note": "user-visible burn pages: tier 1 long 1h 142.0x (extrapolate) AND short 5m 142.0x both >= 14.4x",
+        "before": null,
+        "after": "SEV-1",
+        "data": null
+      },
+      {
+        "id": "EVT-000012",
+        "seq": 12,
+        "entity_id": "INC-0001",
+        "event_type": "attribution_confirmed",
+        "actor": "smoke-test-operator",
+        "role": "sre",
+        "timestamp": "2026-12-04T17:34:58.572772+00:00",
+        "note": "Controlled fixture: verify the attributed cause in an isolated simulated cluster.",
+        "before": null,
+        "after": {
+          "object_kind": "DestinationRule",
+          "object_name": "ledger-service",
+          "object": "DestinationRule/ledger-service",
+          "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+          "previous_value": "200",
+          "current_value": "20",
+          "change_event": "a41f9c2",
+          "change_id": "CFG-014",
+          "source": "git",
+          "repository": "infra/mesh",
+          "path": "destinationrules/ledger-service.yaml",
+          "commit_sha": "a41f9c2",
+          "author": "farhana.akter@kolapata.example",
+          "committed_at": "2026-12-02T20:01:00+00:00",
+          "merged_at": null,
+          "synced_at": null,
+          "message": "hotfix: cap ledger upstream connections during freeze",
+          "is_emergency": false,
+          "related_changes": []
+        },
+        "data": null
+      },
+      {
+        "id": "EVT-000013",
+        "seq": 13,
+        "entity_id": "INC-0001",
+        "event_type": "status_changed",
+        "actor": "smoke-test-operator",
+        "role": "sre",
+        "timestamp": "2026-12-04T17:34:58.611695+00:00",
+        "note": "remediation ladder plan being assembled",
+        "before": "ATTRIBUTED",
+        "after": "PLANNING",
+        "data": null
+      },
+      {
+        "id": "EVT-000014",
+        "seq": 14,
+        "entity_id": "INC-0001",
+        "event_type": "plan_proposed",
+        "actor": "smoke-test-operator",
+        "role": "sre",
+        "timestamp": "2026-12-04T17:34:58.650751+00:00",
+        "note": "L5 roll_back: Roll back DestinationRule/ledger-service maxConnections 20 -> 200 [held by human_recency: farhana.akter@kolapata.example (a human) changed DestinationRule/ledger-service 4 min ago (less than 30 min); the platform never reverts it automatically - a named human must approve]; L5 roll_back: Open a revert pull request in infra/mesh for a41f9c2 [held by human_recency: farhana.akter@kolapata.example (a human) changed DestinationRule/ledger-service 4 min ago (less than 30 min); the platform never reverts it automatically - a named human must approve]; L7 escalate: Escalate to TEAM-LEDGER with the evidence bundle [runs automatically: every guard passed]",
+        "before": null,
+        "after": null,
+        "data": {
+          "plan_id": "PLAN-0001",
+          "actions": [
+            {
+              "id": "PLAN-0001-A1",
+              "kind": "roll_back",
+              "ladder_level": "roll_back",
+              "ladder_rank": 5,
+              "idempotency_class": "idempotent",
+              "reversibility": {
+                "reversible": true,
+                "how": "re-apply 20 (the value from change a41f9c2)"
+              },
+              "blast_radius": {
+                "scope": "service",
+                "detail": "every caller of ledger-service through DestinationRule/ledger-service"
+              },
+              "status": "held"
+            },
+            {
+              "id": "PLAN-0001-A2",
+              "kind": "open_revert_pr",
+              "ladder_level": "roll_back",
+              "ladder_rank": 5,
+              "idempotency_class": "idempotent",
+              "reversibility": {
+                "reversible": true,
+                "how": "close the pull request (or revert the revert)"
+              },
+              "blast_radius": {
+                "scope": "service",
+                "detail": "same object as the roll back, applied by GitOps"
+              },
+              "status": "held"
+            },
+            {
+              "id": "PLAN-0001-A3",
+              "kind": "escalate",
+              "ladder_level": "escalate",
+              "ladder_rank": 7,
+              "idempotency_class": "idempotent",
+              "reversibility": {
+                "reversible": true,
+                "how": "nothing to undo: escalation only hands ownership to a human"
+              },
+              "blast_radius": {
+                "scope": "none",
+                "detail": "no system is changed"
+              },
+              "status": "ready"
+            }
+          ],
+          "considered": [
+            {
+              "ladder_level": "retry_with_backoff",
+              "ladder_rank": 1,
+              "text": "retry with backoff",
+              "reason": "retries add load to a connection pool that is already full; they would amplify the 503s"
+            },
+            {
+              "ladder_level": "refresh",
+              "ladder_rank": 2,
+              "text": "refresh",
+              "reason": "restarting payments-api (the service reporting errors) does not change ledger-service's pool limit; it is the victim"
+            },
+            {
+              "ladder_level": "circuit_break",
+              "ladder_rank": 3,
+              "text": "circuit-break",
+              "reason": "the pool limit is already acting as a breaker; a tighter breaker rejects even more requests"
+            },
+            {
+              "ladder_level": "fall_back",
+              "ladder_rank": 4,
+              "text": "fall back",
+              "reason": "no alternative upstream exists for ledger-service on this route"
+            },
+            {
+              "ladder_level": "quarantine",
+              "ladder_rank": 6,
+              "text": "quarantine",
+              "reason": "ledger-service is healthy; isolating it would turn partial failure into total failure"
+            }
+          ]
+        }
+      },
+      {
+        "id": "EVT-000015",
+        "seq": 15,
+        "entity_id": "INC-0001",
+        "event_type": "approval_requested",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:34:58.650789+00:00",
+        "note": "Roll back DestinationRule/ledger-service maxConnections 20 -> 200: held by human_recency: farhana.akter@kolapata.example (a human) changed DestinationRule/ledger-service 4 min ago (less than 30 min); the platform never reverts it automatically - a named human must approve; approver role: platform_engineer or sre",
+        "before": null,
+        "after": null,
+        "data": {
+          "plan_id": "PLAN-0001",
+          "action_id": "PLAN-0001-A1",
+          "guards": [
+            {
+              "guard": "human_recency",
+              "verdict": "hold",
+              "reason": "farhana.akter@kolapata.example (a human) changed DestinationRule/ledger-service 4 min ago (less than 30 min); the platform never reverts it automatically - a named human must approve",
+              "facts": {
+                "author": "farhana.akter@kolapata.example",
+                "committed_at": "2026-12-02T20:01:00+00:00",
+                "age_minutes": 4.0,
+                "change": "a41f9c2",
+                "hold_minutes": 30
+              }
+            },
+            {
+              "guard": "emergency_change",
+              "verdict": "pass",
+              "reason": "commit message does not match ^EMERGENCY-",
+              "facts": {}
+            },
+            {
+              "guard": "self_heal_owner",
+              "verdict": "pass",
+              "reason": "no self-healing controller owns this object",
+              "facts": {}
+            },
+            {
+              "guard": "sync_window",
+              "verdict": "pass",
+              "reason": "no sync window applies",
+              "facts": {}
+            },
+            {
+              "guard": "idempotency",
+              "verdict": "pass",
+              "reason": "idempotent and reversible (re-apply 20 (the value from change a41f9c2))",
+              "facts": {}
+            },
+            {
+              "guard": "blast_radius",
+              "verdict": "hold",
+              "reason": "blast radius 'service' is wider than route, replica, subset: every caller of ledger-service through DestinationRule/ledger-service",
+              "facts": {
+                "scope": "service"
+              }
+            },
+            {
+              "guard": "autonomy",
+              "verdict": "hold",
+              "reason": "L2 (act with approval) - config autonomy.per_action.roll_back",
+              "facts": {
+                "level": "L2",
+                "source": "config autonomy.per_action.roll_back"
+              }
+            },
+            {
+              "guard": "approval",
+              "verdict": "hold",
+              "reason": "awaiting approval from platform_engineer or sre",
+              "facts": {
+                "approver_roles": [
+                  "platform_engineer",
+                  "sre"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "EVT-000016",
+        "seq": 16,
+        "entity_id": "INC-0001",
+        "event_type": "approval_requested",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:34:58.650802+00:00",
+        "note": "Open a revert pull request in infra/mesh for a41f9c2: held by human_recency: farhana.akter@kolapata.example (a human) changed DestinationRule/ledger-service 4 min ago (less than 30 min); the platform never reverts it automatically - a named human must approve; approver role: platform_engineer",
+        "before": null,
+        "after": null,
+        "data": {
+          "plan_id": "PLAN-0001",
+          "action_id": "PLAN-0001-A2",
+          "guards": [
+            {
+              "guard": "human_recency",
+              "verdict": "hold",
+              "reason": "farhana.akter@kolapata.example (a human) changed DestinationRule/ledger-service 4 min ago (less than 30 min); the platform never reverts it automatically - a named human must approve",
+              "facts": {
+                "author": "farhana.akter@kolapata.example",
+                "committed_at": "2026-12-02T20:01:00+00:00",
+                "age_minutes": 4.0,
+                "change": "a41f9c2",
+                "hold_minutes": 30
+              }
+            },
+            {
+              "guard": "emergency_change",
+              "verdict": "pass",
+              "reason": "commit message does not match ^EMERGENCY-",
+              "facts": {}
+            },
+            {
+              "guard": "self_heal_owner",
+              "verdict": "pass",
+              "reason": "no self-healing controller owns this object",
+              "facts": {}
+            },
+            {
+              "guard": "sync_window",
+              "verdict": "pass",
+              "reason": "no sync window applies",
+              "facts": {}
+            },
+            {
+              "guard": "idempotency",
+              "verdict": "pass",
+              "reason": "idempotent and reversible (close the pull request (or revert the revert))",
+              "facts": {}
+            },
+            {
+              "guard": "blast_radius",
+              "verdict": "hold",
+              "reason": "blast radius 'service' is wider than route, replica, subset: same object as the roll back, applied by GitOps",
+              "facts": {
+                "scope": "service"
+              }
+            },
+            {
+              "guard": "autonomy",
+              "verdict": "hold",
+              "reason": "L1 (suggest: a human confirms each action) - config autonomy.per_action.open_revert_pr",
+              "facts": {
+                "level": "L1",
+                "source": "config autonomy.per_action.open_revert_pr"
+              }
+            },
+            {
+              "guard": "approval",
+              "verdict": "hold",
+              "reason": "awaiting approval from platform_engineer",
+              "facts": {
+                "approver_roles": [
+                  "platform_engineer"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "EVT-000017",
+        "seq": 17,
+        "entity_id": "INC-0001",
+        "event_type": "status_changed",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:34:58.650831+00:00",
+        "note": "Roll back DestinationRule/ledger-service maxConnections 20 -> 200 needs approval: held by human_recency: farhana.akter@kolapata.example (a human) changed DestinationRule/ledger-service 4 min ago (less than 30 min); the platform never reverts it automatically - a named human must approve",
+        "before": "PLANNING",
+        "after": "AWAITING_APPROVAL",
+        "data": null
+      },
+      {
+        "id": "EVT-000018",
+        "seq": 18,
+        "entity_id": "INC-0001",
+        "event_type": "approval_decided",
+        "actor": "smoke-test-operator",
+        "role": "platform_engineer",
+        "timestamp": "2026-12-04T17:34:58.781762+00:00",
+        "note": "approve Roll back DestinationRule/ledger-service maxConnections 20 -> 200: Approve this exact restoration in the isolated simulator.",
+        "before": null,
+        "after": null,
+        "data": {
+          "plan_id": "PLAN-0001",
+          "action_id": "PLAN-0001-A1",
+          "decision": "approve",
+          "args": {
+            "kind": "roll_back",
+            "target": "DestinationRule/ledger-service",
+            "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+            "from_value": "20",
+            "to_value": "200",
+            "related_changes": []
+          }
+        }
+      },
+      {
+        "id": "EVT-000019",
+        "seq": 19,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:35:20.525792+00:00",
+        "note": "step 1 reflect propose_plan: rejected: schema: ask_operator requires one specific question",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 1,
+          "at": "2026-12-04T17:35:20.525679+00:00",
+          "kind": "reflect",
+          "tool": "propose_plan",
+          "args": {},
+          "input_digest": "sha256:9c17f5fe7494950e",
+          "reasoning_summary": "model (llm) proposes the next step",
+          "result": "rejected: schema: ask_operator requires one specific question",
+          "guardrails": [
+            {
+              "guardrail": "output",
+              "verdict": "pass",
+              "reason": "parsed JSON matching the step schema"
+            },
+            {
+              "guardrail": "tool",
+              "verdict": "pass",
+              "reason": "'ask_operator' is allowlisted"
+            },
+            {
+              "guardrail": "output",
+              "verdict": "reject",
+              "reason": "schema: ask_operator requires one specific question"
+            }
+          ],
+          "duration_ms": 21411,
+          "tokens": 945,
+          "model_output_id": null,
+          "tool_call": false,
+          "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}",
+          "budget": {
+            "steps": 1,
+            "tool_calls": 0,
+            "tokens": 4058,
+            "wall_seconds": 149.09600490005687
+          }
+        }
+      },
+      {
+        "id": "EVT-000020",
+        "seq": 20,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:35:33.054144+00:00",
+        "note": "step 2 reflect propose_plan: rejected: schema: ask_operator requires one specific question",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 2,
+          "at": "2026-12-04T17:35:33.054000+00:00",
+          "kind": "reflect",
+          "tool": "propose_plan",
+          "args": {},
+          "input_digest": "sha256:9c17f5fe7494950e",
+          "reasoning_summary": "model (llm) proposes the next step",
+          "result": "rejected: schema: ask_operator requires one specific question",
+          "guardrails": [
+            {
+              "guardrail": "output",
+              "verdict": "pass",
+              "reason": "parsed JSON matching the step schema"
+            },
+            {
+              "guardrail": "tool",
+              "verdict": "pass",
+              "reason": "'ask_operator' is allowlisted"
+            },
+            {
+              "guardrail": "output",
+              "verdict": "reject",
+              "reason": "schema: ask_operator requires one specific question"
+            }
+          ],
+          "duration_ms": 12439,
+          "tokens": 945,
+          "model_output_id": null,
+          "tool_call": false,
+          "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}",
+          "budget": {
+            "steps": 2,
+            "tool_calls": 0,
+            "tokens": 5003,
+            "wall_seconds": 161.6243557999842
+          }
+        }
+      },
+      {
+        "id": "EVT-000021",
+        "seq": 21,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:35:45.220352+00:00",
+        "note": "step 3 reflect propose_plan: rejected: schema: ask_operator requires one specific question",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 3,
+          "at": "2026-12-04T17:35:45.220206+00:00",
+          "kind": "reflect",
+          "tool": "propose_plan",
+          "args": {},
+          "input_digest": "sha256:9c17f5fe7494950e",
+          "reasoning_summary": "model (llm) proposes the next step",
+          "result": "rejected: schema: ask_operator requires one specific question",
+          "guardrails": [
+            {
+              "guardrail": "output",
+              "verdict": "pass",
+              "reason": "parsed JSON matching the step schema"
+            },
+            {
+              "guardrail": "tool",
+              "verdict": "pass",
+              "reason": "'ask_operator' is allowlisted"
+            },
+            {
+              "guardrail": "output",
+              "verdict": "reject",
+              "reason": "schema: ask_operator requires one specific question"
+            }
+          ],
+          "duration_ms": 12036,
+          "tokens": 945,
+          "model_output_id": null,
+          "tool_call": false,
+          "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}",
+          "budget": {
+            "steps": 3,
+            "tool_calls": 0,
+            "tokens": 5948,
+            "wall_seconds": 173.79056450002827
+          }
+        }
+      },
+      {
+        "id": "EVT-000022",
+        "seq": 22,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:35:57.020452+00:00",
+        "note": "step 4 reflect propose_plan: rejected: schema: ask_operator requires one specific question",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 4,
+          "at": "2026-12-04T17:35:57.020341+00:00",
+          "kind": "reflect",
+          "tool": "propose_plan",
+          "args": {},
+          "input_digest": "sha256:9c17f5fe7494950e",
+          "reasoning_summary": "model (llm) proposes the next step",
+          "result": "rejected: schema: ask_operator requires one specific question",
+          "guardrails": [
+            {
+              "guardrail": "output",
+              "verdict": "pass",
+              "reason": "parsed JSON matching the step schema"
+            },
+            {
+              "guardrail": "tool",
+              "verdict": "pass",
+              "reason": "'ask_operator' is allowlisted"
+            },
+            {
+              "guardrail": "output",
+              "verdict": "reject",
+              "reason": "schema: ask_operator requires one specific question"
+            }
+          ],
+          "duration_ms": 11671,
+          "tokens": 945,
+          "model_output_id": null,
+          "tool_call": false,
+          "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}",
+          "budget": {
+            "steps": 4,
+            "tool_calls": 0,
+            "tokens": 6893,
+            "wall_seconds": 185.59066610014997
+          }
+        }
+      },
+      {
+        "id": "EVT-000023",
+        "seq": 23,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:36:09.004298+00:00",
+        "note": "step 5 reflect propose_plan: rejected: schema: ask_operator requires one specific question",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 5,
+          "at": "2026-12-04T17:36:09.004103+00:00",
+          "kind": "reflect",
+          "tool": "propose_plan",
+          "args": {},
+          "input_digest": "sha256:9c17f5fe7494950e",
+          "reasoning_summary": "model (llm) proposes the next step",
+          "result": "rejected: schema: ask_operator requires one specific question",
+          "guardrails": [
+            {
+              "guardrail": "output",
+              "verdict": "pass",
+              "reason": "parsed JSON matching the step schema"
+            },
+            {
+              "guardrail": "tool",
+              "verdict": "pass",
+              "reason": "'ask_operator' is allowlisted"
+            },
+            {
+              "guardrail": "output",
+              "verdict": "reject",
+              "reason": "schema: ask_operator requires one specific question"
+            }
+          ],
+          "duration_ms": 11755,
+          "tokens": 945,
+          "model_output_id": null,
+          "tool_call": false,
+          "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}",
+          "budget": {
+            "steps": 5,
+            "tool_calls": 0,
+            "tokens": 7838,
+            "wall_seconds": 197.5745109000709
+          }
+        }
+      },
+      {
+        "id": "EVT-000024",
+        "seq": 24,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:36:22.259200+00:00",
+        "note": "step 6 reflect propose_plan: rejected: schema: ask_operator requires one specific question",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 6,
+          "at": "2026-12-04T17:36:22.259029+00:00",
+          "kind": "reflect",
+          "tool": "propose_plan",
+          "args": {},
+          "input_digest": "sha256:9c17f5fe7494950e",
+          "reasoning_summary": "model (llm) proposes the next step",
+          "result": "rejected: schema: ask_operator requires one specific question",
+          "guardrails": [
+            {
+              "guardrail": "output",
+              "verdict": "pass",
+              "reason": "parsed JSON matching the step schema"
+            },
+            {
+              "guardrail": "tool",
+              "verdict": "pass",
+              "reason": "'ask_operator' is allowlisted"
+            },
+            {
+              "guardrail": "output",
+              "verdict": "reject",
+              "reason": "schema: ask_operator requires one specific question"
+            }
+          ],
+          "duration_ms": 13127,
+          "tokens": 945,
+          "model_output_id": null,
+          "tool_call": false,
+          "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}",
+          "budget": {
+            "steps": 6,
+            "tool_calls": 0,
+            "tokens": 8783,
+            "wall_seconds": 210.82941290014423
+          }
+        }
+      },
+      {
+        "id": "EVT-000025",
+        "seq": 25,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:36:34.764348+00:00",
+        "note": "step 7 reflect propose_plan: rejected: schema: ask_operator requires one specific question",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 7,
+          "at": "2026-12-04T17:36:34.764181+00:00",
+          "kind": "reflect",
+          "tool": "propose_plan",
+          "args": {},
+          "input_digest": "sha256:9c17f5fe7494950e",
+          "reasoning_summary": "model (llm) proposes the next step",
+          "result": "rejected: schema: ask_operator requires one specific question",
+          "guardrails": [
+            {
+              "guardrail": "output",
+              "verdict": "pass",
+              "reason": "parsed JSON matching the step schema"
+            },
+            {
+              "guardrail": "tool",
+              "verdict": "pass",
+              "reason": "'ask_operator' is allowlisted"
+            },
+            {
+              "guardrail": "output",
+              "verdict": "reject",
+              "reason": "schema: ask_operator requires one specific question"
+            }
+          ],
+          "duration_ms": 12331,
+          "tokens": 945,
+          "model_output_id": null,
+          "tool_call": false,
+          "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}",
+          "budget": {
+            "steps": 7,
+            "tool_calls": 0,
+            "tokens": 9728,
+            "wall_seconds": 223.33456069999374
+          }
+        }
+      },
+      {
+        "id": "EVT-000026",
+        "seq": 26,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:36:47.911613+00:00",
+        "note": "step 8 reflect propose_plan: rejected: schema: ask_operator requires one specific question",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 8,
+          "at": "2026-12-04T17:36:47.911489+00:00",
+          "kind": "reflect",
+          "tool": "propose_plan",
+          "args": {},
+          "input_digest": "sha256:9c17f5fe7494950e",
+          "reasoning_summary": "model (llm) proposes the next step",
+          "result": "rejected: schema: ask_operator requires one specific question",
+          "guardrails": [
+            {
+              "guardrail": "output",
+              "verdict": "pass",
+              "reason": "parsed JSON matching the step schema"
+            },
+            {
+              "guardrail": "tool",
+              "verdict": "pass",
+              "reason": "'ask_operator' is allowlisted"
+            },
+            {
+              "guardrail": "output",
+              "verdict": "reject",
+              "reason": "schema: ask_operator requires one specific question"
+            }
+          ],
+          "duration_ms": 13017,
+          "tokens": 945,
+          "model_output_id": null,
+          "tool_call": false,
+          "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}",
+          "budget": {
+            "steps": 8,
+            "tool_calls": 0,
+            "tokens": 10673,
+            "wall_seconds": 236.4818274001591
+          }
+        }
+      },
+      {
+        "id": "EVT-000027",
+        "seq": 27,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:36:59.699057+00:00",
+        "note": "step 9 reflect propose_plan: rejected: schema: ask_operator requires one specific question",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 9,
+          "at": "2026-12-04T17:36:59.698929+00:00",
+          "kind": "reflect",
+          "tool": "propose_plan",
+          "args": {},
+          "input_digest": "sha256:9c17f5fe7494950e",
+          "reasoning_summary": "model (llm) proposes the next step",
+          "result": "rejected: schema: ask_operator requires one specific question",
+          "guardrails": [
+            {
+              "guardrail": "output",
+              "verdict": "pass",
+              "reason": "parsed JSON matching the step schema"
+            },
+            {
+              "guardrail": "tool",
+              "verdict": "pass",
+              "reason": "'ask_operator' is allowlisted"
+            },
+            {
+              "guardrail": "output",
+              "verdict": "reject",
+              "reason": "schema: ask_operator requires one specific question"
+            }
+          ],
+          "duration_ms": 11644,
+          "tokens": 945,
+          "model_output_id": null,
+          "tool_call": false,
+          "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}",
+          "budget": {
+            "steps": 9,
+            "tool_calls": 0,
+            "tokens": 11618,
+            "wall_seconds": 248.26927140005864
+          }
+        }
+      },
+      {
+        "id": "EVT-000028",
+        "seq": 28,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:37:11.165772+00:00",
+        "note": "step 10 reflect propose_plan: rejected: schema: ask_operator requires one specific question",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 10,
+          "at": "2026-12-04T17:37:11.165646+00:00",
+          "kind": "reflect",
+          "tool": "propose_plan",
+          "args": {},
+          "input_digest": "sha256:9c17f5fe7494950e",
+          "reasoning_summary": "model (llm) proposes the next step",
+          "result": "rejected: schema: ask_operator requires one specific question",
+          "guardrails": [
+            {
+              "guardrail": "output",
+              "verdict": "pass",
+              "reason": "parsed JSON matching the step schema"
+            },
+            {
+              "guardrail": "tool",
+              "verdict": "pass",
+              "reason": "'ask_operator' is allowlisted"
+            },
+            {
+              "guardrail": "output",
+              "verdict": "reject",
+              "reason": "schema: ask_operator requires one specific question"
+            }
+          ],
+          "duration_ms": 11350,
+          "tokens": 945,
+          "model_output_id": null,
+          "tool_call": false,
+          "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}",
+          "budget": {
+            "steps": 10,
+            "tool_calls": 0,
+            "tokens": 12563,
+            "wall_seconds": 259.7359859000426
+          }
+        }
+      },
+      {
+        "id": "EVT-000029",
+        "seq": 29,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:37:22.022339+00:00",
+        "note": "step 11 reflect propose_plan: rejected: schema: ask_operator requires one specific question",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 11,
+          "at": "2026-12-04T17:37:22.022207+00:00",
+          "kind": "reflect",
+          "tool": "propose_plan",
+          "args": {},
+          "input_digest": "sha256:9c17f5fe7494950e",
+          "reasoning_summary": "model (llm) proposes the next step",
+          "result": "rejected: schema: ask_operator requires one specific question",
+          "guardrails": [
+            {
+              "guardrail": "output",
+              "verdict": "pass",
+              "reason": "parsed JSON matching the step schema"
+            },
+            {
+              "guardrail": "tool",
+              "verdict": "pass",
+              "reason": "'ask_operator' is allowlisted"
+            },
+            {
+              "guardrail": "output",
+              "verdict": "reject",
+              "reason": "schema: ask_operator requires one specific question"
+            }
+          ],
+          "duration_ms": 10745,
+          "tokens": 945,
+          "model_output_id": null,
+          "tool_call": false,
+          "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}",
+          "budget": {
+            "steps": 11,
+            "tool_calls": 0,
+            "tokens": 13508,
+            "wall_seconds": 270.5925522001926
+          }
+        }
+      },
+      {
+        "id": "EVT-000030",
+        "seq": 30,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:37:32.872570+00:00",
+        "note": "step 12 reflect propose_plan: rejected: schema: ask_operator requires one specific question",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 12,
+          "at": "2026-12-04T17:37:32.872444+00:00",
+          "kind": "reflect",
+          "tool": "propose_plan",
+          "args": {},
+          "input_digest": "sha256:9c17f5fe7494950e",
+          "reasoning_summary": "model (llm) proposes the next step",
+          "result": "rejected: schema: ask_operator requires one specific question",
+          "guardrails": [
+            {
+              "guardrail": "output",
+              "verdict": "pass",
+              "reason": "parsed JSON matching the step schema"
+            },
+            {
+              "guardrail": "tool",
+              "verdict": "pass",
+              "reason": "'ask_operator' is allowlisted"
+            },
+            {
+              "guardrail": "output",
+              "verdict": "reject",
+              "reason": "schema: ask_operator requires one specific question"
+            }
+          ],
+          "duration_ms": 10738,
+          "tokens": 945,
+          "model_output_id": null,
+          "tool_call": false,
+          "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}",
+          "budget": {
+            "steps": 12,
+            "tool_calls": 0,
+            "tokens": 14453,
+            "wall_seconds": 281.4427837000694
+          }
+        }
+      },
+      {
+        "id": "EVT-000031",
+        "seq": 31,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:37:33.009937+00:00",
+        "note": "step 13 stop: agent stopped: step budget reached (12 steps)",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 13,
+          "at": "2026-12-04T17:37:33.009870+00:00",
+          "kind": "stop",
+          "tool": null,
+          "args": {},
+          "input_digest": "sha256:44136fa355b3678a",
+          "reasoning_summary": "budget guardrail",
+          "result": "agent stopped: step budget reached (12 steps)",
+          "guardrails": [
+            {
+              "guardrail": "budget",
+              "verdict": "reject",
+              "reason": "step budget reached (12 steps)"
+            }
+          ],
+          "duration_ms": 0,
+          "tokens": 0,
+          "model_output_id": null,
+          "tool_call": false,
+          "model_output": null,
+          "budget": {
+            "steps": 12,
+            "tool_calls": 0,
+            "tokens": 14453,
+            "wall_seconds": 281.5801522000693
+          }
+        }
+      },
+      {
+        "id": "EVT-000032",
+        "seq": 32,
+        "entity_id": "INC-0001",
+        "event_type": "status_changed",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:37:33.014824+00:00",
+        "note": "agent stopped by the budget guardrail: step budget reached (12 steps); trajectory RUN-0001 attached",
+        "before": "AWAITING_APPROVAL",
+        "after": "ESCALATED",
+        "data": null
+      },
+      {
+        "id": "EVT-000033",
+        "seq": 33,
+        "entity_id": "INC-0001",
+        "event_type": "incident_escalated",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:37:33.014834+00:00",
+        "note": "agent stopped by the budget guardrail: step budget reached (12 steps); trajectory RUN-0001 attached",
+        "before": null,
+        "after": null,
+        "data": {
+          "conflict": null,
+          "evidence_bundle": {
+            "indicator": {
+              "sli": 0.858,
+              "error_rate": 0.142,
+              "errors": 4260,
+              "total": 30000,
+              "raw_error_rate": 0.142
+            },
+            "burn": {
+              "single_window": {
+                "window": "5 min",
+                "errors": 4260,
+                "total": 30000,
+                "error_rate": 0.142,
+                "burn": 141.99999999999986
+              },
+              "tiers_firing": [
+                1
+              ]
+            },
+            "attribution": {
+              "status": "attributed",
+              "failure_mode": "pool_overflow",
+              "cause": {
+                "object_kind": "DestinationRule",
+                "object_name": "ledger-service",
+                "object": "DestinationRule/ledger-service",
+                "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+                "previous_value": "200",
+                "current_value": "20",
+                "change_event": "a41f9c2",
+                "change_id": "CFG-014",
+                "source": "git",
+                "repository": "infra/mesh",
+                "path": "destinationrules/ledger-service.yaml",
+                "commit_sha": "a41f9c2",
+                "author": "farhana.akter@kolapata.example",
+                "committed_at": "2026-12-02T20:01:00+00:00",
+                "merged_at": null,
+                "synced_at": null,
+                "message": "hotfix: cap ledger upstream connections during freeze",
+                "is_emergency": false,
+                "related_changes": []
+              },
+              "evidence": [
+                {
+                  "kind": "metric",
+                  "id": "MET-A3",
+                  "why": "connection-pool limit reached; distinguishing pool-pressure signal (Part I reading)"
+                },
+                {
+                  "kind": "metric",
+                  "id": "MET-A4",
+                  "why": "related pending-request overflow counter; the corrected reading interprets it as the UO 503 count"
+                },
+                {
+                  "kind": "change",
+                  "id": "CFG-014",
+                  "why": "git change to DestinationRule/ledger-service trafficPolicy.connectionPool.tcp.maxConnections 200 -> 20"
+                },
+                {
+                  "kind": "log",
+                  "id": "LOG-A1",
+                  "why": "reset reason: overflow is UO, which corresponds to pool_overflow."
+                },
+                {
+                  "kind": "log",
+                  "id": "LOG-A2",
+                  "why": "reset reason: overflow is UO, which corresponds to pool_overflow."
+                },
+                {
+                  "kind": "span",
+                  "id": "SPN-A3",
+                  "why": "CLIENT span of payments-api calling ledger-service (flag UO); no ledger-service SERVER span in trace tr-a01: the request never reached the upstream"
+                }
+              ],
+              "ruled_out": [
+                {
+                  "alternative": "DestinationRule/ledger-service trafficPolicy.connectionPool.tcp.maxConnections 100 -> 200 (7c21e0b, 2026-11-27T09:12:00+00:00)",
+                  "reason": "older revision on the same object: superseded by a41f9c2 (200 -> 20), so 200 is not the live value",
+                  "evidence": [
+                    "CFG-009",
+                    "CFG-014"
+                  ]
+                },
+                {
+                  "alternative": "payments-api is broken (restart or scale it)",
+                  "reason": "the 503s carry flag UO, set by payments-api's own sidecar when its connection pool to ledger-service is full; payments-api is the victim. Restarting it does not change the configured limit.",
+                  "evidence": [
+                    "MET-A3",
+                    "MET-A4"
+                  ]
+                },
+                {
+                  "alternative": "ledger-service is down",
+                  "reason": "ledger-service is healthy and still serving: ledger-service: 8 ready replicas; ledger-service SERVER span OK (200); ledger-service still serving requests: {\"msg\":\"request served\",\"status\":200,\"p99_ms\":41}",
+                  "evidence": [
+                    "MET-A8",
+                    "SPN-A5",
+                    "LOG-A3"
+                  ]
+                }
+              ]
+            },
+            "blast_radius": {
+              "scope": "service"
+            },
+            "actions": [
+              {
+                "id": "PLAN-0001-A1",
+                "title": "Roll back DestinationRule/ledger-service maxConnections 20 -> 200",
+                "status": "approved",
+                "safety_summary": "approved by a human; may run",
+                "outcome": null
+              },
+              {
+                "id": "PLAN-0001-A2",
+                "title": "Open a revert pull request in infra/mesh for a41f9c2",
+                "status": "held",
+                "safety_summary": "held by human_recency: farhana.akter@kolapata.example (a human) changed DestinationRule/ledger-service 4 min ago (less than 30 min); the platform never reverts it automatically - a named human must approve",
+                "outcome": null
+              },
+              {
+                "id": "PLAN-0001-A3",
+                "title": "Escalate to TEAM-LEDGER with the evidence bundle",
+                "status": "ready",
+                "safety_summary": "runs automatically: every guard passed",
+                "outcome": null
+              }
+            ],
+            "failed_remediations": [],
+            "earlier_platform_action": null,
+            "verifications": [],
+            "monitored_service": {
+              "state": "up",
+              "facts": [],
+              "note": ""
+            },
+            "error_budget_consumed": 0.01643518518518517
+          },
+          "trajectory": [
+            {
+              "run_id": "RUN-0001",
+              "step": 1,
+              "at": "2026-12-04T17:35:20.525679+00:00",
+              "kind": "reflect",
+              "tool": "propose_plan",
+              "args": {},
+              "input_digest": "sha256:9c17f5fe7494950e",
+              "reasoning_summary": "model (llm) proposes the next step",
+              "result": "rejected: schema: ask_operator requires one specific question",
+              "guardrails": [
+                {
+                  "guardrail": "output",
+                  "verdict": "pass",
+                  "reason": "parsed JSON matching the step schema"
+                },
+                {
+                  "guardrail": "tool",
+                  "verdict": "pass",
+                  "reason": "'ask_operator' is allowlisted"
+                },
+                {
+                  "guardrail": "output",
+                  "verdict": "reject",
+                  "reason": "schema: ask_operator requires one specific question"
+                }
+              ],
+              "duration_ms": 21411,
+              "tokens": 945,
+              "model_output_id": null,
+              "tool_call": false,
+              "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}"
+            },
+            {
+              "run_id": "RUN-0001",
+              "step": 2,
+              "at": "2026-12-04T17:35:33.054000+00:00",
+              "kind": "reflect",
+              "tool": "propose_plan",
+              "args": {},
+              "input_digest": "sha256:9c17f5fe7494950e",
+              "reasoning_summary": "model (llm) proposes the next step",
+              "result": "rejected: schema: ask_operator requires one specific question",
+              "guardrails": [
+                {
+                  "guardrail": "output",
+                  "verdict": "pass",
+                  "reason": "parsed JSON matching the step schema"
+                },
+                {
+                  "guardrail": "tool",
+                  "verdict": "pass",
+                  "reason": "'ask_operator' is allowlisted"
+                },
+                {
+                  "guardrail": "output",
+                  "verdict": "reject",
+                  "reason": "schema: ask_operator requires one specific question"
+                }
+              ],
+              "duration_ms": 12439,
+              "tokens": 945,
+              "model_output_id": null,
+              "tool_call": false,
+              "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}"
+            },
+            {
+              "run_id": "RUN-0001",
+              "step": 3,
+              "at": "2026-12-04T17:35:45.220206+00:00",
+              "kind": "reflect",
+              "tool": "propose_plan",
+              "args": {},
+              "input_digest": "sha256:9c17f5fe7494950e",
+              "reasoning_summary": "model (llm) proposes the next step",
+              "result": "rejected: schema: ask_operator requires one specific question",
+              "guardrails": [
+                {
+                  "guardrail": "output",
+                  "verdict": "pass",
+                  "reason": "parsed JSON matching the step schema"
+                },
+                {
+                  "guardrail": "tool",
+                  "verdict": "pass",
+                  "reason": "'ask_operator' is allowlisted"
+                },
+                {
+                  "guardrail": "output",
+                  "verdict": "reject",
+                  "reason": "schema: ask_operator requires one specific question"
+                }
+              ],
+              "duration_ms": 12036,
+              "tokens": 945,
+              "model_output_id": null,
+              "tool_call": false,
+              "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}"
+            },
+            {
+              "run_id": "RUN-0001",
+              "step": 4,
+              "at": "2026-12-04T17:35:57.020341+00:00",
+              "kind": "reflect",
+              "tool": "propose_plan",
+              "args": {},
+              "input_digest": "sha256:9c17f5fe7494950e",
+              "reasoning_summary": "model (llm) proposes the next step",
+              "result": "rejected: schema: ask_operator requires one specific question",
+              "guardrails": [
+                {
+                  "guardrail": "output",
+                  "verdict": "pass",
+                  "reason": "parsed JSON matching the step schema"
+                },
+                {
+                  "guardrail": "tool",
+                  "verdict": "pass",
+                  "reason": "'ask_operator' is allowlisted"
+                },
+                {
+                  "guardrail": "output",
+                  "verdict": "reject",
+                  "reason": "schema: ask_operator requires one specific question"
+                }
+              ],
+              "duration_ms": 11671,
+              "tokens": 945,
+              "model_output_id": null,
+              "tool_call": false,
+              "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}"
+            },
+            {
+              "run_id": "RUN-0001",
+              "step": 5,
+              "at": "2026-12-04T17:36:09.004103+00:00",
+              "kind": "reflect",
+              "tool": "propose_plan",
+              "args": {},
+              "input_digest": "sha256:9c17f5fe7494950e",
+              "reasoning_summary": "model (llm) proposes the next step",
+              "result": "rejected: schema: ask_operator requires one specific question",
+              "guardrails": [
+                {
+                  "guardrail": "output",
+                  "verdict": "pass",
+                  "reason": "parsed JSON matching the step schema"
+                },
+                {
+                  "guardrail": "tool",
+                  "verdict": "pass",
+                  "reason": "'ask_operator' is allowlisted"
+                },
+                {
+                  "guardrail": "output",
+                  "verdict": "reject",
+                  "reason": "schema: ask_operator requires one specific question"
+                }
+              ],
+              "duration_ms": 11755,
+              "tokens": 945,
+              "model_output_id": null,
+              "tool_call": false,
+              "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}"
+            },
+            {
+              "run_id": "RUN-0001",
+              "step": 6,
+              "at": "2026-12-04T17:36:22.259029+00:00",
+              "kind": "reflect",
+              "tool": "propose_plan",
+              "args": {},
+              "input_digest": "sha256:9c17f5fe7494950e",
+              "reasoning_summary": "model (llm) proposes the next step",
+              "result": "rejected: schema: ask_operator requires one specific question",
+              "guardrails": [
+                {
+                  "guardrail": "output",
+                  "verdict": "pass",
+                  "reason": "parsed JSON matching the step schema"
+                },
+                {
+                  "guardrail": "tool",
+                  "verdict": "pass",
+                  "reason": "'ask_operator' is allowlisted"
+                },
+                {
+                  "guardrail": "output",
+                  "verdict": "reject",
+                  "reason": "schema: ask_operator requires one specific question"
+                }
+              ],
+              "duration_ms": 13127,
+              "tokens": 945,
+              "model_output_id": null,
+              "tool_call": false,
+              "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}"
+            },
+            {
+              "run_id": "RUN-0001",
+              "step": 7,
+              "at": "2026-12-04T17:36:34.764181+00:00",
+              "kind": "reflect",
+              "tool": "propose_plan",
+              "args": {},
+              "input_digest": "sha256:9c17f5fe7494950e",
+              "reasoning_summary": "model (llm) proposes the next step",
+              "result": "rejected: schema: ask_operator requires one specific question",
+              "guardrails": [
+                {
+                  "guardrail": "output",
+                  "verdict": "pass",
+                  "reason": "parsed JSON matching the step schema"
+                },
+                {
+                  "guardrail": "tool",
+                  "verdict": "pass",
+                  "reason": "'ask_operator' is allowlisted"
+                },
+                {
+                  "guardrail": "output",
+                  "verdict": "reject",
+                  "reason": "schema: ask_operator requires one specific question"
+                }
+              ],
+              "duration_ms": 12331,
+              "tokens": 945,
+              "model_output_id": null,
+              "tool_call": false,
+              "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}"
+            },
+            {
+              "run_id": "RUN-0001",
+              "step": 8,
+              "at": "2026-12-04T17:36:47.911489+00:00",
+              "kind": "reflect",
+              "tool": "propose_plan",
+              "args": {},
+              "input_digest": "sha256:9c17f5fe7494950e",
+              "reasoning_summary": "model (llm) proposes the next step",
+              "result": "rejected: schema: ask_operator requires one specific question",
+              "guardrails": [
+                {
+                  "guardrail": "output",
+                  "verdict": "pass",
+                  "reason": "parsed JSON matching the step schema"
+                },
+                {
+                  "guardrail": "tool",
+                  "verdict": "pass",
+                  "reason": "'ask_operator' is allowlisted"
+                },
+                {
+                  "guardrail": "output",
+                  "verdict": "reject",
+                  "reason": "schema: ask_operator requires one specific question"
+                }
+              ],
+              "duration_ms": 13017,
+              "tokens": 945,
+              "model_output_id": null,
+              "tool_call": false,
+              "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}"
+            },
+            {
+              "run_id": "RUN-0001",
+              "step": 9,
+              "at": "2026-12-04T17:36:59.698929+00:00",
+              "kind": "reflect",
+              "tool": "propose_plan",
+              "args": {},
+              "input_digest": "sha256:9c17f5fe7494950e",
+              "reasoning_summary": "model (llm) proposes the next step",
+              "result": "rejected: schema: ask_operator requires one specific question",
+              "guardrails": [
+                {
+                  "guardrail": "output",
+                  "verdict": "pass",
+                  "reason": "parsed JSON matching the step schema"
+                },
+                {
+                  "guardrail": "tool",
+                  "verdict": "pass",
+                  "reason": "'ask_operator' is allowlisted"
+                },
+                {
+                  "guardrail": "output",
+                  "verdict": "reject",
+                  "reason": "schema: ask_operator requires one specific question"
+                }
+              ],
+              "duration_ms": 11644,
+              "tokens": 945,
+              "model_output_id": null,
+              "tool_call": false,
+              "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}"
+            },
+            {
+              "run_id": "RUN-0001",
+              "step": 10,
+              "at": "2026-12-04T17:37:11.165646+00:00",
+              "kind": "reflect",
+              "tool": "propose_plan",
+              "args": {},
+              "input_digest": "sha256:9c17f5fe7494950e",
+              "reasoning_summary": "model (llm) proposes the next step",
+              "result": "rejected: schema: ask_operator requires one specific question",
+              "guardrails": [
+                {
+                  "guardrail": "output",
+                  "verdict": "pass",
+                  "reason": "parsed JSON matching the step schema"
+                },
+                {
+                  "guardrail": "tool",
+                  "verdict": "pass",
+                  "reason": "'ask_operator' is allowlisted"
+                },
+                {
+                  "guardrail": "output",
+                  "verdict": "reject",
+                  "reason": "schema: ask_operator requires one specific question"
+                }
+              ],
+              "duration_ms": 11350,
+              "tokens": 945,
+              "model_output_id": null,
+              "tool_call": false,
+              "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}"
+            },
+            {
+              "run_id": "RUN-0001",
+              "step": 11,
+              "at": "2026-12-04T17:37:22.022207+00:00",
+              "kind": "reflect",
+              "tool": "propose_plan",
+              "args": {},
+              "input_digest": "sha256:9c17f5fe7494950e",
+              "reasoning_summary": "model (llm) proposes the next step",
+              "result": "rejected: schema: ask_operator requires one specific question",
+              "guardrails": [
+                {
+                  "guardrail": "output",
+                  "verdict": "pass",
+                  "reason": "parsed JSON matching the step schema"
+                },
+                {
+                  "guardrail": "tool",
+                  "verdict": "pass",
+                  "reason": "'ask_operator' is allowlisted"
+                },
+                {
+                  "guardrail": "output",
+                  "verdict": "reject",
+                  "reason": "schema: ask_operator requires one specific question"
+                }
+              ],
+              "duration_ms": 10745,
+              "tokens": 945,
+              "model_output_id": null,
+              "tool_call": false,
+              "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}"
+            },
+            {
+              "run_id": "RUN-0001",
+              "step": 12,
+              "at": "2026-12-04T17:37:32.872444+00:00",
+              "kind": "reflect",
+              "tool": "propose_plan",
+              "args": {},
+              "input_digest": "sha256:9c17f5fe7494950e",
+              "reasoning_summary": "model (llm) proposes the next step",
+              "result": "rejected: schema: ask_operator requires one specific question",
+              "guardrails": [
+                {
+                  "guardrail": "output",
+                  "verdict": "pass",
+                  "reason": "parsed JSON matching the step schema"
+                },
+                {
+                  "guardrail": "tool",
+                  "verdict": "pass",
+                  "reason": "'ask_operator' is allowlisted"
+                },
+                {
+                  "guardrail": "output",
+                  "verdict": "reject",
+                  "reason": "schema: ask_operator requires one specific question"
+                }
+              ],
+              "duration_ms": 10738,
+              "tokens": 945,
+              "model_output_id": null,
+              "tool_call": false,
+              "model_output": "{\n  \"action\": \"ask_operator\",\n  \"ladder_level\": \"roll_back\",\n  \"target\": \"DestinationRule/ledger-service\",\n  \"field\": \"trafficPolicy.connectionPool.tcp.maxConnections\",\n  \"to_value\": \"200\",\n  \"evidence\": [\"MET-A3\", \"MET-A4\", \"CFG-014\", \"LOG-A1\" ]\n}"
+            },
+            {
+              "run_id": "RUN-0001",
+              "step": 13,
+              "at": "2026-12-04T17:37:33.009870+00:00",
+              "kind": "stop",
+              "tool": null,
+              "args": {},
+              "input_digest": "sha256:44136fa355b3678a",
+              "reasoning_summary": "budget guardrail",
+              "result": "agent stopped: step budget reached (12 steps)",
+              "guardrails": [
+                {
+                  "guardrail": "budget",
+                  "verdict": "reject",
+                  "reason": "step budget reached (12 steps)"
+                }
+              ],
+              "duration_ms": 0,
+              "tokens": 0,
+              "model_output_id": null,
+              "tool_call": false,
+              "model_output": null
+            }
+          ]
+        }
+      }
+    ],
+    "allowed_transitions": [
+      "PLANNING"
+    ]
+  },
+  "effects": []
+}

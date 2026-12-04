@@ -1,0 +1,815 @@
+{
+  "adapters": {
+    "telemetry": "fixture (replayed fixtures in the store)",
+    "store": "sqlite (C:\\Users\\deveh\\OneDrive\\Desktop\\Cha_Bagan_ops\\tmp\\live-ai\\c564a155ff\\smoke.db)",
+    "reasoning": "llm -> rules fallback (circuit breaker) [ollama: qwen2.5:3b-instruct]",
+    "clock": "replay",
+    "remediation": "simulated cluster (no real cluster is touched)"
+  },
+  "incident": {
+    "id": "INC-0001",
+    "dataset_id": "DS-0001",
+    "scenario": "E",
+    "reading": "part1",
+    "title": "One pod crashed",
+    "service": "payments-api",
+    "status": "ATTRIBUTED",
+    "severity": "SEV-2",
+    "severity_reason": "degradation confined to one replica (payments-api-7d9f8c6b5-x4k2p); user-visible burn 0.4x is below the 14.4x page threshold",
+    "detected_at": "2026-12-02T20:05:00+00:00",
+    "created_at": "2026-12-04T17:20:31.595914+00:00",
+    "window": {
+      "start": "2026-12-02T20:00:00+00:00",
+      "end": "2026-12-02T20:05:00+00:00"
+    },
+    "decision": {
+      "attribution": "proposed",
+      "by": null,
+      "note": "a generated attribution is not a confirmed cause"
+    },
+    "review_flags": [
+      "ai_unavailable"
+    ],
+    "indicator": {
+      "path": "requests",
+      "raw_total": 30000,
+      "raw_errors": 12,
+      "total": 30000,
+      "errors": 12,
+      "effects": [
+        {
+          "rule_id": "canary-route",
+          "description": "traffic on an active canary route",
+          "enabled": true,
+          "explanation": "is_canary = true",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.0004,
+          "sli_without_rule": 0.9996,
+          "note": ""
+        },
+        {
+          "rule_id": "mesh-local-rate-limit",
+          "description": "requests shed by the mesh local rate limiter (429 / RL)",
+          "enabled": true,
+          "explanation": "mesh_rejected = true",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.0004,
+          "sli_without_rule": 0.9996,
+          "note": ""
+        },
+        {
+          "rule_id": "retried-attempt",
+          "description": "retried attempts of a request that already counts as failed",
+          "enabled": true,
+          "explanation": "attempt_number > 1",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.0004,
+          "sli_without_rule": 0.9996,
+          "note": ""
+        }
+      ],
+      "notes": [],
+      "source_ids": [],
+      "error_rate": 0.0004,
+      "sli": 0.9996,
+      "raw_error_rate": 0.0004
+    },
+    "indicator_metrics": {
+      "path": "metrics",
+      "raw_total": 30000,
+      "raw_errors": 12,
+      "total": 30000,
+      "errors": 12,
+      "effects": [
+        {
+          "rule_id": "canary-route",
+          "description": "traffic on an active canary route",
+          "enabled": true,
+          "explanation": "{'subtract_labels': {'rollout': 'canary'}}",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.0004,
+          "sli_without_rule": 0.9996,
+          "note": "series with {'rollout': 'canary'}: no matching series"
+        },
+        {
+          "rule_id": "mesh-local-rate-limit",
+          "description": "requests shed by the mesh local rate limiter (429 / RL)",
+          "enabled": true,
+          "explanation": "{'subtract_labels': {'status': '429'}}",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.0004,
+          "sli_without_rule": 0.9996,
+          "note": "series with {'status': '429'}: no matching series"
+        },
+        {
+          "rule_id": "retried-attempt",
+          "description": "retried attempts of a request that already counts as failed",
+          "enabled": true,
+          "explanation": "{'counter': 'envoy_cluster_upstream_rq_retry'}",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.0004,
+          "sli_without_rule": 0.9996,
+          "note": "envoy_cluster_upstream_rq_retry = 0 (absent); edge counters already count each user request once"
+        }
+      ],
+      "notes": [],
+      "source_ids": [
+        "MET-E1",
+        "MET-E2"
+      ],
+      "error_rate": 0.0004,
+      "sli": 0.9996,
+      "raw_error_rate": 0.0004
+    },
+    "paths_agree": true,
+    "burn": {
+      "objective": 0.999,
+      "allowed_error_rate": 0.0010000000000000009,
+      "observed_seconds": 300.0,
+      "single_window": {
+        "window": "5 min",
+        "errors": 12,
+        "total": 30000,
+        "error_rate": 0.0004,
+        "burn": 0.3999999999999997
+      },
+      "tiers": [
+        {
+          "tier": 1,
+          "long": "1h",
+          "short": "5m",
+          "factor": 14.4,
+          "action": "page",
+          "short_burn": 0.3999999999999997,
+          "long_burn": 0.3999999999999997,
+          "long_burn_extrapolated": 0.3999999999999997,
+          "long_burn_clean_prefill": 0.033333333333333305,
+          "long_basis": "extrapolate",
+          "evaluable": true,
+          "firing": false,
+          "reason": "long 1h 0.4x (extrapolate) AND short 5m 0.4x not both >= 14.4x"
+        },
+        {
+          "tier": 2,
+          "long": "6h",
+          "short": "30m",
+          "factor": 6.0,
+          "action": "page",
+          "short_burn": null,
+          "long_burn": null,
+          "long_burn_extrapolated": null,
+          "long_burn_clean_prefill": null,
+          "long_basis": "none",
+          "evaluable": false,
+          "firing": false,
+          "reason": "not evaluable: short window 30m needs 30m of data, 5 min held"
+        },
+        {
+          "tier": 3,
+          "long": "1d",
+          "short": "2h",
+          "factor": 3.0,
+          "action": "ticket",
+          "short_burn": null,
+          "long_burn": null,
+          "long_burn_extrapolated": null,
+          "long_burn_clean_prefill": null,
+          "long_basis": "none",
+          "evaluable": false,
+          "firing": false,
+          "reason": "not evaluable: short window 2h needs 2h of data, 5 min held"
+        },
+        {
+          "tier": 4,
+          "long": "3d",
+          "short": "6h",
+          "factor": 1.0,
+          "action": "ticket",
+          "short_burn": null,
+          "long_burn": null,
+          "long_burn_extrapolated": null,
+          "long_burn_clean_prefill": null,
+          "long_basis": "none",
+          "evaluable": false,
+          "firing": false,
+          "reason": "not evaluable: short window 6h needs 6h of data, 5 min held"
+        }
+      ],
+      "long_window_fill": "extrapolate",
+      "assumption": "Only 5 min of data is held. Long windows beyond it are filled by 'extrapolate' (configurable): 'extrapolate' assumes the observed rate held (statement Appendix C); 'clean_prefill' assumes the unobserved history had the same traffic and no errors (Section 17 item 5). Both values are shown."
+    },
+    "budget": {
+      "service": "payments-api",
+      "objective": 0.999,
+      "window_days": 30,
+      "expected_requests": 259200000.0,
+      "budget_errors": 259200.00000000023,
+      "consumed_errors": 12,
+      "consumed_fraction": 4.629629629629625e-05,
+      "method": "occurrences"
+    },
+    "detection": {
+      "detected": true,
+      "detected_at_offset": 300,
+      "reasons": [
+        "pod payments-api-7d9f8c6b5-x4k2p not ready (MET-E6)"
+      ],
+      "ticks": [
+        {
+          "offset_s": 60,
+          "requests_seen": 6000,
+          "user_visible_errors": 2,
+          "user_visible_total": 6000,
+          "user_visible_burn": 0.33333333333333304,
+          "raw_error_rate": 0.0003333333333333333,
+          "triggers": []
+        },
+        {
+          "offset_s": 120,
+          "requests_seen": 12000,
+          "user_visible_errors": 6,
+          "user_visible_total": 12000,
+          "user_visible_burn": 0.49999999999999956,
+          "raw_error_rate": 0.0005,
+          "triggers": []
+        },
+        {
+          "offset_s": 180,
+          "requests_seen": 18000,
+          "user_visible_errors": 7,
+          "user_visible_total": 18000,
+          "user_visible_burn": 0.3888888888888885,
+          "raw_error_rate": 0.00038888888888888887,
+          "triggers": []
+        },
+        {
+          "offset_s": 240,
+          "requests_seen": 24000,
+          "user_visible_errors": 10,
+          "user_visible_total": 24000,
+          "user_visible_burn": 0.4166666666666663,
+          "raw_error_rate": 0.0004166666666666667,
+          "triggers": []
+        },
+        {
+          "offset_s": 300,
+          "requests_seen": 30000,
+          "user_visible_errors": 12,
+          "user_visible_total": 30000,
+          "user_visible_burn": 0.3999999999999997,
+          "raw_error_rate": 0.0004,
+          "triggers": [
+            "pod payments-api-7d9f8c6b5-x4k2p not ready (MET-E6)"
+          ]
+        }
+      ]
+    },
+    "objective": 0.999,
+    "error_budget_consumed": 4.629629629629625e-05,
+    "correlation": {
+      "joins": [],
+      "gaps": [
+        "LOG-E1: log line carries no trace_id; cannot be joined to a span"
+      ],
+      "log_classes": [
+        {
+          "log_id": "LOG-E1",
+          "mode": "pod_crash",
+          "flag": null,
+          "speaker": "kubelet",
+          "rationale": "'Back-off restarting failed container' -> a single replica crash-looping"
+        }
+      ],
+      "ai": {
+        "adapter": "rules (fallback from llm)",
+        "model": null,
+        "ok": false,
+        "fell_back": true,
+        "error": "output guardrail: schema violation (2 errors)",
+        "manual_review": true,
+        "duration_ms": 19650,
+        "rejected": [],
+        "tokens": 401,
+        "output_id": null
+      },
+      "injections": []
+    },
+    "attribution": {
+      "status": "attributed",
+      "statement": "caused by",
+      "failure_mode": "pod_crash",
+      "failure_mode_text": "a single replica crash-looping",
+      "target": "payments-api-7d9f8c6b5-x4k2p",
+      "caller": null,
+      "reporter": null,
+      "distinguishing_metric": {
+        "id": "MET-E6",
+        "name": "kube_pod_status_ready",
+        "labels": {
+          "pod": "payments-api-7d9f8c6b5-x4k2p"
+        },
+        "value": 0.0,
+        "why": "one replica not ready; the other replicas serve"
+      },
+      "leading_indicator": null,
+      "upstream_health": {
+        "verdict": "unknown",
+        "facts": []
+      },
+      "cause": {
+        "object_kind": "Pod",
+        "object_name": "payments-api-7d9f8c6b5-x4k2p",
+        "object": "Pod/payments-api-7d9f8c6b5-x4k2p",
+        "field": "status.ready",
+        "previous_value": "true",
+        "current_value": "false (CrashLoopBackOff, 7 restarts)",
+        "change_event": "pod state transition (kube state metrics)",
+        "change_id": "MET-E5",
+        "source": "k8s_state",
+        "repository": null,
+        "path": null,
+        "commit_sha": null,
+        "author": null,
+        "committed_at": null,
+        "merged_at": null,
+        "synced_at": null,
+        "message": "",
+        "is_emergency": false,
+        "related_changes": [],
+        "workload": "payments-api"
+      },
+      "evidence": [
+        {
+          "kind": "metric",
+          "id": "MET-E6",
+          "why": "one replica not ready; the other replicas serve"
+        },
+        {
+          "kind": "metric",
+          "id": "MET-E5",
+          "why": "payments-api-7d9f8c6b5-x4k2p restarted 7 times"
+        },
+        {
+          "kind": "log",
+          "id": "LOG-E1",
+          "why": "'Back-off restarting failed container' -> a single replica crash-looping"
+        },
+        {
+          "kind": "span",
+          "id": "SPN-E1",
+          "why": "SERVER span of payments-api"
+        }
+      ],
+      "ruled_out": [
+        {
+          "alternative": "payments-api (the whole service) is broken",
+          "reason": "5 of 6 replicas ready; failures are confined to replica payments-api-7d9f8c6b5-x4k2p",
+          "evidence": [
+            "MET-E3",
+            "MET-E4"
+          ]
+        }
+      ],
+      "missing": [],
+      "signals": [
+        {
+          "mode": "pod_crash",
+          "role": "state",
+          "evidence": "MET-E6",
+          "target": "payments-api-7d9f8c6b5-x4k2p",
+          "detail": "pod payments-api-7d9f8c6b5-x4k2p not ready",
+          "count": 1
+        },
+        {
+          "mode": "connection_termination",
+          "role": "span",
+          "evidence": "SPN-E1",
+          "target": "payments-api-7d9f8c6b5-x4k2p",
+          "detail": "flag UC",
+          "count": 1
+        },
+        {
+          "mode": "pod_crash",
+          "role": "log",
+          "evidence": "LOG-E1",
+          "target": "payments-api-7d9f8c6b5-x4k2p",
+          "detail": "'Back-off restarting failed container' -> a single replica crash-looping",
+          "count": 1
+        }
+      ],
+      "sources_searched": [
+        "feature_flag",
+        "git",
+        "gitops",
+        "k8s_audit",
+        "platform_action"
+      ],
+      "notes": [
+        "no configuration change in any searched source; the failure is confined to replica payments-api-7d9f8c6b5-x4k2p of payments-api"
+      ],
+      "reading": "part1"
+    },
+    "intent": null,
+    "narrative": {
+      "text": "The payments-api service experienced a pod crash-looping failure, causing the payments-api-7d9f8c6b5-x4k2p pod to enter a CrashLoopBackOff state with 7 restarts. This failure mode is attributed to a single replica crash, leading to a 503 error. The pod's status transition is correlated with the k8s_state metrics, and the emergency status is false. The service is not marked as broken, and the error rate is 0.0004. The unknowns are the ownership of the span with ID SPN-E1 and the missing server span with ID e1-srv.",
+      "unknowns": [
+        "The ownership of the span with ID SPN-E1 is unknown.",
+        "The missing server span with ID e1-srv is unknown."
+      ],
+      "cited_evidence": [
+        "MET-E6",
+        "MET-E5",
+        "LOG-E1",
+        "SPN-E1"
+      ]
+    },
+    "trace_interpretation": {
+      "text": "The payments-api service experienced a 503 error, indicating a server-side issue. The status code suggests a server failure rather than a client rejection, as the error is not attributed to a status code of 4XX. The ambiguity in span ownership, specifically the caller/client proxy and the callee/server application, remains unknown. The server span with ID e1-srv is missing, and the ownership of the span with ID SPN-E1 is also unclear, which are the unknowns.",
+      "unknowns": [
+        "The ownership of the span with ID SPN-E1 is unknown.",
+        "The missing server span with ID e1-srv is unknown."
+      ],
+      "cited_evidence": [
+        "SPN-E1"
+      ]
+    },
+    "ai": {
+      "logs": {
+        "adapter": "rules (fallback from llm)",
+        "model": null,
+        "ok": false,
+        "fell_back": true,
+        "error": "output guardrail: schema violation (2 errors)",
+        "manual_review": true,
+        "duration_ms": 19650,
+        "rejected": [],
+        "tokens": 401,
+        "output_id": null
+      },
+      "intent": null,
+      "narrative": {
+        "adapter": "llm",
+        "model": "qwen2.5:3b-instruct",
+        "ok": true,
+        "fell_back": false,
+        "error": null,
+        "manual_review": false,
+        "duration_ms": 36301,
+        "rejected": [],
+        "tokens": 915,
+        "output_id": null
+      },
+      "trace": {
+        "adapter": "llm",
+        "model": "qwen2.5:3b-instruct",
+        "ok": true,
+        "fell_back": false,
+        "error": null,
+        "manual_review": false,
+        "duration_ms": 24991,
+        "rejected": [],
+        "tokens": 526,
+        "output_id": null
+      }
+    },
+    "blast_radius": {
+      "scope": "replica:payments-api-7d9f8c6b5-x4k2p",
+      "services": [
+        {
+          "service": "payments-api",
+          "role": "one replica crash-looping: payments-api-7d9f8c6b5-x4k2p",
+          "user_visible_errors": 12,
+          "error_rate": 0.0004
+        }
+      ],
+      "routes": [
+        {
+          "route": "/v1/payments/charge",
+          "user_visible_errors": 7,
+          "user_visible_total": 21049,
+          "error_rate": 0.0003325573661456601
+        },
+        {
+          "route": "/v1/payments/status",
+          "user_visible_errors": 5,
+          "user_visible_total": 5975,
+          "error_rate": 0.0008368200836820083
+        },
+        {
+          "route": "/v1/payments/refund",
+          "user_visible_errors": 0,
+          "user_visible_total": 2976,
+          "error_rate": 0.0
+        }
+      ],
+      "user_visible": {
+        "errors": 12,
+        "total": 30000,
+        "error_rate": 0.0004
+      },
+      "internal": {
+        "attempts": 30000,
+        "failed_attempts": 12,
+        "retried_attempts": 0,
+        "user_requests": 30000,
+        "failed_attempt_rate": 0.0004,
+        "internal_error_rate_part1": 0.0004,
+        "user_visible_error_rate": 0.0004,
+        "amplification_factor_part1": 1.0,
+        "attempts_per_failed_request": 1.0,
+        "load_amplification": 1.0,
+        "counters": {},
+        "budget_charged_on": "user-visible failures (each user request counted once; retries never charged again)"
+      },
+      "excluded_traffic": [],
+      "not_affected": [
+        {
+          "service": "fx-rates-cache",
+          "reason": "off the edge request path; reported on internal metrics only"
+        },
+        {
+          "service": "settlement-service",
+          "reason": "off the edge request path; reported on internal metrics only"
+        },
+        {
+          "service": "notification-service",
+          "reason": "off the edge request path; reported on internal metrics only"
+        }
+      ],
+      "notes": [
+        "blast radius limited to replica payments-api-7d9f8c6b5-x4k2p; the other replicas serve normally"
+      ]
+    },
+    "page_threshold": {
+      "tier": 1,
+      "factor": 14.4,
+      "long": "1h",
+      "short": "5m"
+    },
+    "stages": [
+      {
+        "stage": "collect",
+        "ok": true,
+        "duration_ms": 0,
+        "note": "30000 requests, 6 metric series, 1 logs, 1 spans, 0 changes"
+      },
+      {
+        "stage": "observe",
+        "ok": true,
+        "duration_ms": 347,
+        "note": ""
+      },
+      {
+        "stage": "correlate",
+        "ok": true,
+        "duration_ms": 19650,
+        "note": ""
+      },
+      {
+        "stage": "attribute",
+        "ok": true,
+        "duration_ms": 61293,
+        "note": ""
+      },
+      {
+        "stage": "assess",
+        "ok": true,
+        "duration_ms": 79,
+        "note": ""
+      }
+    ],
+    "summary": "SEV-2 payments-api: 0.04% user-visible (0.0% raw); caused by Pod/payments-api-7d9f8c6b5-x4k2p ready true -> false (CrashLoopBackOff, 7 restarts) (pod state transition (kube state metrics))",
+    "error_budget_remaining": 0.9999537037037037,
+    "error_budget_consumed_all": 4.629629629629625e-05,
+    "updated_at": "2026-12-04T17:20:31.599990+00:00",
+    "history": [
+      {
+        "id": "EVT-000002",
+        "seq": 2,
+        "entity_id": "INC-0001",
+        "event_type": "incident_detected",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:20:31.596123+00:00",
+        "note": "pod payments-api-7d9f8c6b5-x4k2p not ready (MET-E6)",
+        "before": null,
+        "after": null,
+        "data": {
+          "replay_offset_s": 300,
+          "detected_at": "2026-12-02T20:05:00+00:00",
+          "dataset": "DS-0001"
+        }
+      },
+      {
+        "id": "EVT-000003",
+        "seq": 3,
+        "entity_id": "INC-0001",
+        "event_type": "indicator_computed",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:20:31.596138+00:00",
+        "note": "SLI 99.9600% (12/30,000 user-visible failures) at objective 99.900%; short-window burn 0.4x; tiers firing none; exclusions: none removed",
+        "before": null,
+        "after": {
+          "objective": 0.999,
+          "sli": 0.9996,
+          "error_rate": 0.0004,
+          "errors": 12,
+          "total": 30000,
+          "single_window_burn": 0.3999999999999997,
+          "tiers_firing": [],
+          "budget_consumed": 4.629629629629625e-05
+        },
+        "data": null
+      },
+      {
+        "id": "EVT-000004",
+        "seq": 4,
+        "entity_id": "INC-0001",
+        "event_type": "status_changed",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:20:31.596185+00:00",
+        "note": "evidence correlation started",
+        "before": "DETECTED",
+        "after": "ATTRIBUTING",
+        "data": null
+      },
+      {
+        "id": "EVT-000005",
+        "seq": 5,
+        "entity_id": "INC-0001",
+        "event_type": "ai_processing",
+        "actor": "reasoning:rules (fallback from llm)",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:20:31.596218+00:00",
+        "note": "log classification: rules (fallback from llm) unavailable (output guardrail: schema violation (2 errors)); rules fallback used, record flagged for manual review",
+        "before": null,
+        "after": null,
+        "data": {
+          "adapter": "rules (fallback from llm)",
+          "model": null,
+          "ok": false,
+          "fell_back": true,
+          "error": "output guardrail: schema violation (2 errors)",
+          "manual_review": true,
+          "duration_ms": 19650,
+          "rejected": [],
+          "tokens": 401,
+          "output_id": null
+        }
+      },
+      {
+        "id": "EVT-000006",
+        "seq": 6,
+        "entity_id": "INC-0001",
+        "event_type": "ai_processing",
+        "actor": "reasoning:llm",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:20:31.596337+00:00",
+        "note": "semantic reasoning by llm (qwen2.5:3b-instruct) in 24991 ms",
+        "before": null,
+        "after": null,
+        "data": {
+          "adapter": "llm",
+          "model": "qwen2.5:3b-instruct",
+          "ok": true,
+          "fell_back": false,
+          "error": null,
+          "manual_review": false,
+          "duration_ms": 24991,
+          "rejected": [],
+          "tokens": 526,
+          "output_id": null
+        }
+      },
+      {
+        "id": "EVT-000007",
+        "seq": 7,
+        "entity_id": "INC-0001",
+        "event_type": "ai_processing",
+        "actor": "reasoning:llm",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:20:31.596353+00:00",
+        "note": "semantic reasoning by llm (qwen2.5:3b-instruct) in 36301 ms",
+        "before": null,
+        "after": null,
+        "data": {
+          "adapter": "llm",
+          "model": "qwen2.5:3b-instruct",
+          "ok": true,
+          "fell_back": false,
+          "error": null,
+          "manual_review": false,
+          "duration_ms": 36301,
+          "rejected": [],
+          "tokens": 915,
+          "output_id": null
+        }
+      },
+      {
+        "id": "EVT-000008",
+        "seq": 8,
+        "entity_id": "INC-0001",
+        "event_type": "cause_attributed",
+        "actor": "reasoning:llm+rules",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:20:31.596368+00:00",
+        "note": "caused by Pod/payments-api-7d9f8c6b5-x4k2p status.ready true -> false (CrashLoopBackOff, 7 restarts) (pod state transition (kube state metrics)); mode pod_crash; ruled out: 1",
+        "before": null,
+        "after": null,
+        "data": {
+          "evidence": [
+            {
+              "kind": "metric",
+              "id": "MET-E6",
+              "why": "one replica not ready; the other replicas serve"
+            },
+            {
+              "kind": "metric",
+              "id": "MET-E5",
+              "why": "payments-api-7d9f8c6b5-x4k2p restarted 7 times"
+            },
+            {
+              "kind": "log",
+              "id": "LOG-E1",
+              "why": "'Back-off restarting failed container' -> a single replica crash-looping"
+            },
+            {
+              "kind": "span",
+              "id": "SPN-E1",
+              "why": "SERVER span of payments-api"
+            }
+          ],
+          "cause": {
+            "object_kind": "Pod",
+            "object_name": "payments-api-7d9f8c6b5-x4k2p",
+            "object": "Pod/payments-api-7d9f8c6b5-x4k2p",
+            "field": "status.ready",
+            "previous_value": "true",
+            "current_value": "false (CrashLoopBackOff, 7 restarts)",
+            "change_event": "pod state transition (kube state metrics)",
+            "change_id": "MET-E5",
+            "source": "k8s_state",
+            "repository": null,
+            "path": null,
+            "commit_sha": null,
+            "author": null,
+            "committed_at": null,
+            "merged_at": null,
+            "synced_at": null,
+            "message": "",
+            "is_emergency": false,
+            "related_changes": [],
+            "workload": "payments-api"
+          }
+        }
+      },
+      {
+        "id": "EVT-000009",
+        "seq": 9,
+        "entity_id": "INC-0001",
+        "event_type": "status_changed",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:20:31.596396+00:00",
+        "note": "object, field and value named with a ruled-out alternative",
+        "before": "ATTRIBUTING",
+        "after": "ATTRIBUTED",
+        "data": null
+      },
+      {
+        "id": "EVT-000010",
+        "seq": 10,
+        "entity_id": "INC-0001",
+        "event_type": "severity_changed",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:20:31.596445+00:00",
+        "note": "degradation confined to one replica (payments-api-7d9f8c6b5-x4k2p); user-visible burn 0.4x is below the 14.4x page threshold",
+        "before": null,
+        "after": "SEV-2",
+        "data": null
+      }
+    ],
+    "allowed_transitions": [
+      "ESCALATED",
+      "NEEDS_REVIEW",
+      "PLANNING"
+    ],
+    "monitored": {
+      "state": "up",
+      "facts": [],
+      "note": ""
+    },
+    "dataset_context": {},
+    "kill_switch": false
+  },
+  "effects": []
+}

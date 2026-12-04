@@ -4,14 +4,14 @@ Decide/Remediate/Verify/Learn extend the same chain."""
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import Any
 
 from .attribution import AttributionInput, AttributionResult, attribute
 from .blast import BlastRadius, Severity, assess_severity, compute_blast_radius
 from .config import SloConfig
-from .detection import DetectionResult, RowWindow, replay_detect
+from .detection import DetectionResult, RowWindow, metric_detect, replay_detect
 from .guardrails import InjectionFlag, scan_text
 from .model import ChangeEvent, Dataset, LogLine, MetricSeries, RequestObservation, TraceSpan
 from .ports import (ChangeEventQuery, IntentJudgement, LogClassification, LogQuery, MetricsQuery, Narrative, Reasoning,
@@ -66,6 +66,8 @@ class Attribution:                     # Attribute ->
     intent_meta: ReasoningMeta | None
     narrative: Narrative
     narrative_meta: ReasoningMeta
+    trace_interpretation: Narrative | None = None
+    trace_meta: ReasoningMeta | None = None
 
 
 @dataclass
@@ -111,6 +113,22 @@ def collect(ports: Ports, dataset: Dataset) -> Telemetry:
                      ports.traces.spans(did), ports.changes.changes(did))
 
 
+def scope_edge(tel: Telemetry, service: str) -> Telemetry:
+    """Separate edge roots; shared dependencies need a trace connecting them to this root."""
+    traces = {s.trace_id for s in tel.spans if s.service == service}
+    reachable = {service} | {s.service for s in tel.spans if s.trace_id in traces}
+
+    def owned(value):
+        return any(str(value) == name or str(value).startswith(name + '-') or
+                   ('|' + name) in str(value) for name in reachable)
+
+    return replace(tel, requests=[r for r in tel.requests if r.service == service],
+                   metrics=[m for m in tel.metrics if any(owned(v) for v in m.labels.values())],
+                   logs=[lg for lg in tel.logs if lg.service in reachable],
+                   spans=[s for s in tel.spans if s.trace_id in traces],
+                   changes=[c for c in tel.changes if owned(c.object_name)])
+
+
 def edge_service(cfg: SloConfig, dataset: Dataset) -> str:
     """The SLO'd service measured at the edge (from configuration, cross-checked with the fixture)."""
     seen = {s.id for s in dataset.services}
@@ -120,18 +138,33 @@ def edge_service(cfg: SloConfig, dataset: Dataset) -> str:
     return next(iter(cfg.services))
 
 
-def observe(tel: Telemetry, cfg: SloConfig, detect: bool) -> Observation:
-    service = edge_service(cfg, tel.dataset)
+def observe(tel: Telemetry, cfg: SloConfig, detect: bool, service: str | None = None) -> Observation:
+    service = service or edge_service(cfg, tel.dataset)
     slo = cfg.slo_for(service)
     rules = build_rules(cfg.exclusions)
-    rows = [r for r in tel.requests if r.service == service] or tel.requests
-    ind = indicator_from_requests(rows, rules)
+    rows = [r for r in tel.requests if r.service == service]
     ind_m = indicator_from_metrics(tel.metrics, rules, service, slo.measured_at)
+    trace_ids = {span.trace_id for span in tel.spans if span.service == service}
+    reachable = {service} | {span.service for span in tel.spans if span.trace_id in trace_ids}
+    health_names = {'up', 'kube_pod_status_ready', 'kube_deployment_status_replicas_ready'}
+    detection_metrics = [m for m in tel.metrics if m.name not in health_names or
+                         any(str(v) == s or str(v).startswith(s + '-') for v in m.labels.values() for s in reachable)]
+    if not rows and (not ind_m or not ind_m.total):
+        raise ChainStopped('observe', f'{service}: telemetry unavailable; no rows borrowed from another service')
     observed = tel.dataset.window.seconds
+    if not rows and ind_m:
+        # metric-only dataset (Part II counters): the indicator comes from the metric path; within the
+        # window the counter increase is spread evenly (only window aggregates are held)
+        ind = ind_m
+        burn = evaluate_ladder(lambda s: (ind.errors * min(s, observed) / observed, ind.total * min(s, observed) / observed),
+                               observed, slo.objective, cfg)
+        detection = metric_detect(ind, detection_metrics, cfg, slo.objective, observed) if detect else None
+        return Observation(service, ind, ind_m, burn, budget_usage(slo, ind.errors, ind.total, observed), detection, None, None)
+    ind = indicator_from_requests(rows, rules)
     win = RowWindow(rows, rules)
     burn = evaluate_ladder(lambda s: win.stats(max(0.0, observed - s), observed + 1), observed, slo.objective, cfg)
     budget = budget_usage(slo, ind.errors, ind.total, observed)
-    detection = replay_detect(rows, tel.metrics, rules, cfg, slo.objective, observed) if detect else None
+    detection = replay_detect(rows, detection_metrics, rules, cfg, slo.objective, observed) if detect else None
     agree = None
     if ind_m:
         agree = abs(ind_m.error_rate - ind.error_rate) < 1e-3
@@ -183,14 +216,17 @@ def run_attribution(tel: Telemetry, obs: Observation, cor: Correlation, cfg: Slo
         "upstream_health": res.upstream_health.get("verdict"),
         "intent": intent.reading if intent else None,
     }
+    trace, tmeta = reasoning.interpret_trace(tel.spans, {s.id for s in tel.spans})
+    facts['trace_interpretation'] = trace.text
+    facts['trace_unknowns'] = trace.unknowns
     narrative, nmeta = reasoning.narrate(facts, evidence_ids)
-    return Attribution(res, intent, intent_meta, narrative, nmeta)
+    return Attribution(res, intent, intent_meta, narrative, nmeta, trace, tmeta)
 
 
 def assess(tel: Telemetry, obs: Observation, att: Attribution | None, cfg: SloConfig) -> Assessment:
     rules = build_rules(cfg.exclusions)
     attr = att.result.to_dict() if att else None
-    rows = [r for r in tel.requests if r.service == obs.service] or tel.requests
+    rows = [r for r in tel.requests if r.service == obs.service]
     blast = compute_blast_radius(rows, rules, obs.indicator, tel.metrics, tel.dataset.services, attr,
                                  cfg.slo_for(obs.service).measured_at)
     return Assessment(blast, assess_severity(obs.burn, blast, attr, cfg))
@@ -209,13 +245,15 @@ def _timed(analysis: Analysis, stage: str, fn, *args: Any):
         raise ChainStopped(stage, f"stage failed: {exc!r}") from exc
 
 
-def run_chain(ports: Ports, dataset: Dataset, cfg: SloConfig, detect: bool = True) -> Analysis:
+def run_chain(ports: Ports, dataset: Dataset, cfg: SloConfig, detect: bool = True, service: str | None = None) -> Analysis:
     tel = collect(ports, dataset)
+    if service and sum(slo.edge_path for slo in cfg.services.values()) > 1:
+        tel = scope_edge(tel, service)
     an = Analysis(tel)
     an.stages.append(StageRecord("collect", True, 0, f"{len(tel.requests)} requests, {len(tel.metrics)} metric series, "
                                                      f"{len(tel.logs)} logs, {len(tel.spans)} spans, {len(tel.changes)} changes"))
     try:
-        an.observation = _timed(an, "observe", observe, tel, cfg, detect)
+        an.observation = _timed(an, "observe", observe, tel, cfg, detect, service)
         if detect and not an.observation.detection.detected:
             raise ChainStopped("observe", "nothing user-visible or anomalous in the replayed window: no incident")
         an.correlation = _timed(an, "correlate", correlate, tel, ports.reasoning)

@@ -1,0 +1,1934 @@
+{
+  "adapters": {
+    "telemetry": "fixture (replayed fixtures in the store)",
+    "store": "sqlite (C:\\Users\\deveh\\OneDrive\\Desktop\\Cha_Bagan_ops\\tmp\\live-ai\\6156c4b49d\\smoke.db)",
+    "reasoning": "llm -> rules fallback (circuit breaker) [ollama: qwen2.5:3b-instruct]",
+    "clock": "replay",
+    "remediation": "simulated cluster (no real cluster is touched)"
+  },
+  "incident": {
+    "id": "INC-0001",
+    "dataset_id": "DS-0001",
+    "scenario": "E",
+    "reading": "part1",
+    "title": "One pod crashed",
+    "service": "payments-api",
+    "status": "PLANNING",
+    "severity": "SEV-2",
+    "severity_reason": "degradation confined to one replica (payments-api-7d9f8c6b5-x4k2p); user-visible burn 0.4x is below the 14.4x page threshold",
+    "detected_at": "2026-12-02T20:05:00+00:00",
+    "created_at": "2026-12-04T17:23:30.940366+00:00",
+    "window": {
+      "start": "2026-12-02T20:00:00+00:00",
+      "end": "2026-12-02T20:05:00+00:00"
+    },
+    "decision": {
+      "attribution": "confirmed",
+      "by": "smoke-test-operator",
+      "role": "sre",
+      "rationale": "Controlled fixture E: verify the single crashed pod in an isolated simulated cluster.",
+      "at": "2026-12-04T17:23:30.982069+00:00"
+    },
+    "review_flags": [],
+    "indicator": {
+      "path": "requests",
+      "raw_total": 30000,
+      "raw_errors": 12,
+      "total": 30000,
+      "errors": 12,
+      "effects": [
+        {
+          "rule_id": "canary-route",
+          "description": "traffic on an active canary route",
+          "enabled": true,
+          "explanation": "is_canary = true",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.0004,
+          "sli_without_rule": 0.9996,
+          "note": ""
+        },
+        {
+          "rule_id": "mesh-local-rate-limit",
+          "description": "requests shed by the mesh local rate limiter (429 / RL)",
+          "enabled": true,
+          "explanation": "mesh_rejected = true",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.0004,
+          "sli_without_rule": 0.9996,
+          "note": ""
+        },
+        {
+          "rule_id": "retried-attempt",
+          "description": "retried attempts of a request that already counts as failed",
+          "enabled": true,
+          "explanation": "attempt_number > 1",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.0004,
+          "sli_without_rule": 0.9996,
+          "note": ""
+        }
+      ],
+      "notes": [],
+      "source_ids": [],
+      "error_rate": 0.0004,
+      "sli": 0.9996,
+      "raw_error_rate": 0.0004
+    },
+    "indicator_metrics": {
+      "path": "metrics",
+      "raw_total": 30000,
+      "raw_errors": 12,
+      "total": 30000,
+      "errors": 12,
+      "effects": [
+        {
+          "rule_id": "canary-route",
+          "description": "traffic on an active canary route",
+          "enabled": true,
+          "explanation": "{'subtract_labels': {'rollout': 'canary'}}",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.0004,
+          "sli_without_rule": 0.9996,
+          "note": "series with {'rollout': 'canary'}: no matching series"
+        },
+        {
+          "rule_id": "mesh-local-rate-limit",
+          "description": "requests shed by the mesh local rate limiter (429 / RL)",
+          "enabled": true,
+          "explanation": "{'subtract_labels': {'status': '429'}}",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.0004,
+          "sli_without_rule": 0.9996,
+          "note": "series with {'status': '429'}: no matching series"
+        },
+        {
+          "rule_id": "retried-attempt",
+          "description": "retried attempts of a request that already counts as failed",
+          "enabled": true,
+          "explanation": "{'counter': 'envoy_cluster_upstream_rq_retry'}",
+          "removed": 0,
+          "removed_errors": 0,
+          "error_rate_without_rule": 0.0004,
+          "sli_without_rule": 0.9996,
+          "note": "envoy_cluster_upstream_rq_retry = 0 (absent); edge counters already count each user request once"
+        }
+      ],
+      "notes": [],
+      "source_ids": [
+        "MET-E1",
+        "MET-E2"
+      ],
+      "error_rate": 0.0004,
+      "sli": 0.9996,
+      "raw_error_rate": 0.0004
+    },
+    "paths_agree": true,
+    "burn": {
+      "objective": 0.999,
+      "allowed_error_rate": 0.0010000000000000009,
+      "observed_seconds": 300.0,
+      "single_window": {
+        "window": "5 min",
+        "errors": 12,
+        "total": 30000,
+        "error_rate": 0.0004,
+        "burn": 0.3999999999999997
+      },
+      "tiers": [
+        {
+          "tier": 1,
+          "long": "1h",
+          "short": "5m",
+          "factor": 14.4,
+          "action": "page",
+          "short_burn": 0.3999999999999997,
+          "long_burn": 0.3999999999999997,
+          "long_burn_extrapolated": 0.3999999999999997,
+          "long_burn_clean_prefill": 0.033333333333333305,
+          "long_basis": "extrapolate",
+          "evaluable": true,
+          "firing": false,
+          "reason": "long 1h 0.4x (extrapolate) AND short 5m 0.4x not both >= 14.4x"
+        },
+        {
+          "tier": 2,
+          "long": "6h",
+          "short": "30m",
+          "factor": 6.0,
+          "action": "page",
+          "short_burn": null,
+          "long_burn": null,
+          "long_burn_extrapolated": null,
+          "long_burn_clean_prefill": null,
+          "long_basis": "none",
+          "evaluable": false,
+          "firing": false,
+          "reason": "not evaluable: short window 30m needs 30m of data, 5 min held"
+        },
+        {
+          "tier": 3,
+          "long": "1d",
+          "short": "2h",
+          "factor": 3.0,
+          "action": "ticket",
+          "short_burn": null,
+          "long_burn": null,
+          "long_burn_extrapolated": null,
+          "long_burn_clean_prefill": null,
+          "long_basis": "none",
+          "evaluable": false,
+          "firing": false,
+          "reason": "not evaluable: short window 2h needs 2h of data, 5 min held"
+        },
+        {
+          "tier": 4,
+          "long": "3d",
+          "short": "6h",
+          "factor": 1.0,
+          "action": "ticket",
+          "short_burn": null,
+          "long_burn": null,
+          "long_burn_extrapolated": null,
+          "long_burn_clean_prefill": null,
+          "long_basis": "none",
+          "evaluable": false,
+          "firing": false,
+          "reason": "not evaluable: short window 6h needs 6h of data, 5 min held"
+        }
+      ],
+      "long_window_fill": "extrapolate",
+      "assumption": "Only 5 min of data is held. Long windows beyond it are filled by 'extrapolate' (configurable): 'extrapolate' assumes the observed rate held (statement Appendix C); 'clean_prefill' assumes the unobserved history had the same traffic and no errors (Section 17 item 5). Both values are shown."
+    },
+    "budget": {
+      "service": "payments-api",
+      "objective": 0.999,
+      "window_days": 30,
+      "expected_requests": 259200000.0,
+      "budget_errors": 259200.00000000023,
+      "consumed_errors": 12,
+      "consumed_fraction": 4.629629629629625e-05,
+      "method": "occurrences"
+    },
+    "detection": {
+      "detected": true,
+      "detected_at_offset": 300,
+      "reasons": [
+        "pod payments-api-7d9f8c6b5-x4k2p not ready (MET-E6)"
+      ],
+      "ticks": [
+        {
+          "offset_s": 60,
+          "requests_seen": 6000,
+          "user_visible_errors": 2,
+          "user_visible_total": 6000,
+          "user_visible_burn": 0.33333333333333304,
+          "raw_error_rate": 0.0003333333333333333,
+          "triggers": []
+        },
+        {
+          "offset_s": 120,
+          "requests_seen": 12000,
+          "user_visible_errors": 6,
+          "user_visible_total": 12000,
+          "user_visible_burn": 0.49999999999999956,
+          "raw_error_rate": 0.0005,
+          "triggers": []
+        },
+        {
+          "offset_s": 180,
+          "requests_seen": 18000,
+          "user_visible_errors": 7,
+          "user_visible_total": 18000,
+          "user_visible_burn": 0.3888888888888885,
+          "raw_error_rate": 0.00038888888888888887,
+          "triggers": []
+        },
+        {
+          "offset_s": 240,
+          "requests_seen": 24000,
+          "user_visible_errors": 10,
+          "user_visible_total": 24000,
+          "user_visible_burn": 0.4166666666666663,
+          "raw_error_rate": 0.0004166666666666667,
+          "triggers": []
+        },
+        {
+          "offset_s": 300,
+          "requests_seen": 30000,
+          "user_visible_errors": 12,
+          "user_visible_total": 30000,
+          "user_visible_burn": 0.3999999999999997,
+          "raw_error_rate": 0.0004,
+          "triggers": [
+            "pod payments-api-7d9f8c6b5-x4k2p not ready (MET-E6)"
+          ]
+        }
+      ]
+    },
+    "objective": 0.999,
+    "error_budget_consumed": 4.629629629629625e-05,
+    "correlation": {
+      "joins": [],
+      "gaps": [
+        "LOG-E1: log line carries no trace_id; cannot be joined to a span"
+      ],
+      "log_classes": [
+        {
+          "log_id": "LOG-E1",
+          "mode": "pod_crash",
+          "flag": null,
+          "speaker": "unknown",
+          "rationale": "The message indicates a pod crash, which is a pod_crash failure mode."
+        }
+      ],
+      "ai": {
+        "adapter": "llm",
+        "model": "qwen2.5:3b-instruct",
+        "ok": true,
+        "fell_back": false,
+        "error": null,
+        "manual_review": false,
+        "duration_ms": 8625,
+        "rejected": [],
+        "tokens": 413,
+        "output_id": null
+      },
+      "injections": []
+    },
+    "attribution": {
+      "status": "attributed",
+      "statement": "caused by",
+      "failure_mode": "pod_crash",
+      "failure_mode_text": "a single replica crash-looping",
+      "target": "payments-api-7d9f8c6b5-x4k2p",
+      "caller": null,
+      "reporter": null,
+      "distinguishing_metric": {
+        "id": "MET-E6",
+        "name": "kube_pod_status_ready",
+        "labels": {
+          "pod": "payments-api-7d9f8c6b5-x4k2p"
+        },
+        "value": 0.0,
+        "why": "one replica not ready; the other replicas serve"
+      },
+      "leading_indicator": null,
+      "upstream_health": {
+        "verdict": "unknown",
+        "facts": []
+      },
+      "cause": {
+        "object_kind": "Pod",
+        "object_name": "payments-api-7d9f8c6b5-x4k2p",
+        "object": "Pod/payments-api-7d9f8c6b5-x4k2p",
+        "field": "status.ready",
+        "previous_value": "true",
+        "current_value": "false (CrashLoopBackOff, 7 restarts)",
+        "change_event": "pod state transition (kube state metrics)",
+        "change_id": "MET-E5",
+        "source": "k8s_state",
+        "repository": null,
+        "path": null,
+        "commit_sha": null,
+        "author": null,
+        "committed_at": null,
+        "merged_at": null,
+        "synced_at": null,
+        "message": "",
+        "is_emergency": false,
+        "related_changes": [],
+        "workload": "payments-api"
+      },
+      "evidence": [
+        {
+          "kind": "metric",
+          "id": "MET-E6",
+          "why": "one replica not ready; the other replicas serve"
+        },
+        {
+          "kind": "metric",
+          "id": "MET-E5",
+          "why": "payments-api-7d9f8c6b5-x4k2p restarted 7 times"
+        },
+        {
+          "kind": "log",
+          "id": "LOG-E1",
+          "why": "The message indicates a pod crash, which is a pod_crash failure mode."
+        },
+        {
+          "kind": "span",
+          "id": "SPN-E1",
+          "why": "SERVER span of payments-api"
+        }
+      ],
+      "ruled_out": [
+        {
+          "alternative": "payments-api (the whole service) is broken",
+          "reason": "5 of 6 replicas ready; failures are confined to replica payments-api-7d9f8c6b5-x4k2p",
+          "evidence": [
+            "MET-E3",
+            "MET-E4"
+          ]
+        }
+      ],
+      "missing": [],
+      "signals": [
+        {
+          "mode": "pod_crash",
+          "role": "state",
+          "evidence": "MET-E6",
+          "target": "payments-api-7d9f8c6b5-x4k2p",
+          "detail": "pod payments-api-7d9f8c6b5-x4k2p not ready",
+          "count": 1
+        },
+        {
+          "mode": "connection_termination",
+          "role": "span",
+          "evidence": "SPN-E1",
+          "target": "payments-api-7d9f8c6b5-x4k2p",
+          "detail": "flag UC",
+          "count": 1
+        },
+        {
+          "mode": "pod_crash",
+          "role": "log",
+          "evidence": "LOG-E1",
+          "target": "payments-api-7d9f8c6b5-x4k2p",
+          "detail": "The message indicates a pod crash, which is a pod_crash failure mode.",
+          "count": 1
+        }
+      ],
+      "sources_searched": [
+        "feature_flag",
+        "git",
+        "gitops",
+        "k8s_audit",
+        "platform_action"
+      ],
+      "notes": [
+        "no configuration change in any searched source; the failure is confined to replica payments-api-7d9f8c6b5-x4k2p of payments-api"
+      ],
+      "reading": "part1"
+    },
+    "intent": null,
+    "narrative": {
+      "text": "At 02:05, the payments-api service experienced a 503 error, indicating a server-side issue. The status code suggests a failure in the server application, but the caller/client proxy's status is unknown. The ambiguity in span ownership and the presence of an ambiguous server span indicate that the exact cause of the failure is still unknown.",
+      "unknowns": [
+        "The status of the caller/client proxy is unknown.",
+        "The exact cause of the server span's failure is unknown."
+      ],
+      "cited_evidence": [
+        "MET-E6",
+        "MET-E5",
+        "LOG-E1",
+        "SPN-E1"
+      ]
+    },
+    "trace_interpretation": {
+      "text": "At 02:05, the payments-api service experienced a 503 error, indicating a server-side issue. The status code suggests a failure in the server application, but the caller/client proxy's status is unknown. The ambiguity in span ownership and the presence of an ambiguous server span indicate that the exact cause of the failure is still unknown.",
+      "unknowns": [
+        "The status of the caller/client proxy is unknown.",
+        "The exact cause of the server span's failure is unknown."
+      ],
+      "cited_evidence": [
+        "SPN-E1"
+      ]
+    },
+    "ai": {
+      "logs": {
+        "adapter": "llm",
+        "model": "qwen2.5:3b-instruct",
+        "ok": true,
+        "fell_back": false,
+        "error": null,
+        "manual_review": false,
+        "duration_ms": 8625,
+        "rejected": [],
+        "tokens": 413,
+        "output_id": null
+      },
+      "intent": null,
+      "narrative": {
+        "adapter": "llm",
+        "model": "qwen2.5:3b-instruct",
+        "ok": true,
+        "fell_back": false,
+        "error": null,
+        "manual_review": false,
+        "duration_ms": 20299,
+        "rejected": [],
+        "tokens": 813,
+        "output_id": null
+      },
+      "trace": {
+        "adapter": "llm",
+        "model": "qwen2.5:3b-instruct",
+        "ok": true,
+        "fell_back": false,
+        "error": null,
+        "manual_review": false,
+        "duration_ms": 16076,
+        "rejected": [],
+        "tokens": 493,
+        "output_id": null
+      }
+    },
+    "blast_radius": {
+      "scope": "replica:payments-api-7d9f8c6b5-x4k2p",
+      "services": [
+        {
+          "service": "payments-api",
+          "role": "one replica crash-looping: payments-api-7d9f8c6b5-x4k2p",
+          "user_visible_errors": 12,
+          "error_rate": 0.0004
+        }
+      ],
+      "routes": [
+        {
+          "route": "/v1/payments/charge",
+          "user_visible_errors": 7,
+          "user_visible_total": 21049,
+          "error_rate": 0.0003325573661456601
+        },
+        {
+          "route": "/v1/payments/status",
+          "user_visible_errors": 5,
+          "user_visible_total": 5975,
+          "error_rate": 0.0008368200836820083
+        },
+        {
+          "route": "/v1/payments/refund",
+          "user_visible_errors": 0,
+          "user_visible_total": 2976,
+          "error_rate": 0.0
+        }
+      ],
+      "user_visible": {
+        "errors": 12,
+        "total": 30000,
+        "error_rate": 0.0004
+      },
+      "internal": {
+        "attempts": 30000,
+        "failed_attempts": 12,
+        "retried_attempts": 0,
+        "user_requests": 30000,
+        "failed_attempt_rate": 0.0004,
+        "internal_error_rate_part1": 0.0004,
+        "user_visible_error_rate": 0.0004,
+        "amplification_factor_part1": 1.0,
+        "attempts_per_failed_request": 1.0,
+        "load_amplification": 1.0,
+        "counters": {},
+        "budget_charged_on": "user-visible failures (each user request counted once; retries never charged again)"
+      },
+      "excluded_traffic": [],
+      "not_affected": [
+        {
+          "service": "fx-rates-cache",
+          "reason": "off the edge request path; reported on internal metrics only"
+        },
+        {
+          "service": "settlement-service",
+          "reason": "off the edge request path; reported on internal metrics only"
+        },
+        {
+          "service": "notification-service",
+          "reason": "off the edge request path; reported on internal metrics only"
+        }
+      ],
+      "notes": [
+        "blast radius limited to replica payments-api-7d9f8c6b5-x4k2p; the other replicas serve normally"
+      ]
+    },
+    "page_threshold": {
+      "tier": 1,
+      "factor": 14.4,
+      "long": "1h",
+      "short": "5m"
+    },
+    "stages": [
+      {
+        "stage": "collect",
+        "ok": true,
+        "duration_ms": 0,
+        "note": "30000 requests, 6 metric series, 1 logs, 1 spans, 0 changes"
+      },
+      {
+        "stage": "observe",
+        "ok": true,
+        "duration_ms": 313,
+        "note": ""
+      },
+      {
+        "stage": "correlate",
+        "ok": true,
+        "duration_ms": 8625,
+        "note": ""
+      },
+      {
+        "stage": "attribute",
+        "ok": true,
+        "duration_ms": 36375,
+        "note": ""
+      },
+      {
+        "stage": "assess",
+        "ok": true,
+        "duration_ms": 90,
+        "note": ""
+      }
+    ],
+    "summary": "SEV-2 payments-api: 0.04% user-visible (0.0% raw); caused by Pod/payments-api-7d9f8c6b5-x4k2p ready true -> false (CrashLoopBackOff, 7 restarts) (pod state transition (kube state metrics))",
+    "error_budget_remaining": 0.9999537037037037,
+    "error_budget_consumed_all": 4.629629629629625e-05,
+    "updated_at": "2026-12-04T17:23:31.204440+00:00",
+    "monitored": {
+      "state": "up",
+      "facts": [],
+      "note": ""
+    },
+    "dataset_context": {},
+    "kill_switch": false,
+    "plan": {
+      "id": "PLAN-0001",
+      "incident_id": "INC-0001",
+      "created_at": "2026-12-04T17:23:31.175623+00:00",
+      "based_on": {
+        "failure_mode": "pod_crash",
+        "cause": {
+          "object": "Pod/payments-api-7d9f8c6b5-x4k2p",
+          "field": "status.ready",
+          "previous_value": "true",
+          "current_value": "false (CrashLoopBackOff, 7 restarts)",
+          "change_event": "pod state transition (kube state metrics)",
+          "author": null,
+          "source": "k8s_state"
+        },
+        "target": "payments-api-7d9f8c6b5-x4k2p",
+        "caller": "payments-api"
+      },
+      "actions": [
+        {
+          "id": "PLAN-0001-A1",
+          "kind": "refresh",
+          "ladder_level": "refresh",
+          "ladder_rank": 2,
+          "title": "Replace the crashed replica payments-api-7d9f8c6b5-x4k2p",
+          "tool": "apply_simulated_action",
+          "target": "Pod/payments-api-7d9f8c6b5-x4k2p",
+          "field": "status.phase",
+          "from_value": "false (CrashLoopBackOff, 7 restarts)",
+          "to_value": "replaced",
+          "idempotency_class": "idempotent",
+          "reversibility": {
+            "reversible": true,
+            "how": "nothing to undo: the ReplicaSet recreates the pod from the unchanged Deployment spec"
+          },
+          "blast_radius": {
+            "scope": "replica",
+            "detail": "one replica (payments-api-7d9f8c6b5-x4k2p) of payments-api"
+          },
+          "expected_effect": "the crash-looping replica is replaced; the 5 healthy replicas are untouched",
+          "why": "a single replica is crash-looping; replacing that one pod is the least invasive fix (the service itself is not restarted)",
+          "evidence": [
+            "MET-E6",
+            "MET-E5",
+            "LOG-E1",
+            "SPN-E1"
+          ],
+          "change_ref": {
+            "change_id": "MET-E5",
+            "change_event": "pod state transition (kube state metrics)",
+            "commit_sha": null,
+            "author": null,
+            "committed_at": null,
+            "message": "",
+            "is_emergency": false,
+            "source": "k8s_state",
+            "repository": null,
+            "path": null,
+            "object": "Pod/payments-api-7d9f8c6b5-x4k2p",
+            "field": "status.ready"
+          },
+          "repository": null,
+          "path": null,
+          "idempotency_key": "PLAN-0001:refresh:b89e9e648234",
+          "edited": null,
+          "related_changes": [],
+          "incident_id": "INC-0001",
+          "plan_id": "PLAN-0001",
+          "status": "ready",
+          "safety": {
+            "verdict": "auto",
+            "decisions": [
+              {
+                "guard": "human_recency",
+                "verdict": "n/a",
+                "reason": "the action does not revert a recorded change",
+                "facts": {}
+              },
+              {
+                "guard": "emergency_change",
+                "verdict": "n/a",
+                "reason": "the action does not revert a recorded change",
+                "facts": {}
+              },
+              {
+                "guard": "self_heal_owner",
+                "verdict": "n/a",
+                "reason": "object is not GitOps-managed",
+                "facts": {}
+              },
+              {
+                "guard": "sync_window",
+                "verdict": "pass",
+                "reason": "no sync window applies",
+                "facts": {}
+              },
+              {
+                "guard": "idempotency",
+                "verdict": "pass",
+                "reason": "idempotent and reversible (nothing to undo: the ReplicaSet recreates the pod from the unchanged Deployment spec)",
+                "facts": {}
+              },
+              {
+                "guard": "blast_radius",
+                "verdict": "pass",
+                "reason": "blast radius replica: one replica (payments-api-7d9f8c6b5-x4k2p) of payments-api",
+                "facts": {}
+              },
+              {
+                "guard": "autonomy",
+                "verdict": "pass",
+                "reason": "L3 (act within guardrails) - config autonomy.per_action.refresh",
+                "facts": {
+                  "level": "L3",
+                  "source": "config autonomy.per_action.refresh"
+                }
+              },
+              {
+                "guard": "approval",
+                "verdict": "n/a",
+                "reason": "no guard requires approval",
+                "facts": {}
+              }
+            ],
+            "approver_roles": [
+              "sre",
+              "platform_engineer"
+            ],
+            "blocking": null,
+            "code": null
+          },
+          "safety_summary": "runs automatically: every guard passed",
+          "requires_approval": false,
+          "approval_state": "not_required"
+        },
+        {
+          "id": "PLAN-0001-A2",
+          "kind": "refresh",
+          "ladder_level": "refresh",
+          "ladder_rank": 2,
+          "title": "Rolling restart of Deployment/payments-api (all replicas)",
+          "tool": "apply_simulated_action",
+          "target": "Deployment/payments-api",
+          "field": "spec.template.metadata.annotations[restartedAt]",
+          "from_value": null,
+          "to_value": "now",
+          "idempotency_class": "non-idempotent",
+          "reversibility": {
+            "reversible": false,
+            "how": "cannot be undone: every replica is recycled, and each run restarts them all again"
+          },
+          "blast_radius": {
+            "scope": "service",
+            "detail": "every replica of payments-api, including the healthy ones"
+          },
+          "expected_effect": "all replicas restart one by one; only worth it if replacing the single pod does not help",
+          "why": "heavier alternative at the same ladder level; held because it is not idempotent and touches the whole service",
+          "evidence": [
+            "MET-E6",
+            "MET-E5",
+            "LOG-E1",
+            "SPN-E1"
+          ],
+          "change_ref": {
+            "change_id": "MET-E5",
+            "change_event": "pod state transition (kube state metrics)",
+            "commit_sha": null,
+            "author": null,
+            "committed_at": null,
+            "message": "",
+            "is_emergency": false,
+            "source": "k8s_state",
+            "repository": null,
+            "path": null,
+            "object": "Pod/payments-api-7d9f8c6b5-x4k2p",
+            "field": "status.ready"
+          },
+          "repository": null,
+          "path": null,
+          "idempotency_key": "PLAN-0001:refresh:a559bfccd43e",
+          "edited": null,
+          "related_changes": [],
+          "incident_id": "INC-0001",
+          "plan_id": "PLAN-0001",
+          "status": "held",
+          "safety": {
+            "verdict": "needs_approval",
+            "decisions": [
+              {
+                "guard": "human_recency",
+                "verdict": "n/a",
+                "reason": "the action does not revert a recorded change",
+                "facts": {}
+              },
+              {
+                "guard": "emergency_change",
+                "verdict": "n/a",
+                "reason": "the action does not revert a recorded change",
+                "facts": {}
+              },
+              {
+                "guard": "self_heal_owner",
+                "verdict": "n/a",
+                "reason": "object is not GitOps-managed",
+                "facts": {}
+              },
+              {
+                "guard": "sync_window",
+                "verdict": "pass",
+                "reason": "no sync window applies",
+                "facts": {}
+              },
+              {
+                "guard": "idempotency",
+                "verdict": "hold",
+                "reason": "non-idempotent, irreversible: non-idempotent or irreversible actions always wait for approval",
+                "facts": {
+                  "idempotency_class": "non-idempotent",
+                  "reversibility": {
+                    "reversible": false,
+                    "how": "cannot be undone: every replica is recycled, and each run restarts them all again"
+                  }
+                }
+              },
+              {
+                "guard": "blast_radius",
+                "verdict": "hold",
+                "reason": "blast radius 'service' is wider than route, replica, subset: every replica of payments-api, including the healthy ones",
+                "facts": {
+                  "scope": "service"
+                }
+              },
+              {
+                "guard": "autonomy",
+                "verdict": "pass",
+                "reason": "L3 (act within guardrails) - config autonomy.per_action.refresh",
+                "facts": {
+                  "level": "L3",
+                  "source": "config autonomy.per_action.refresh"
+                }
+              },
+              {
+                "guard": "approval",
+                "verdict": "hold",
+                "reason": "awaiting approval from sre or platform_engineer",
+                "facts": {
+                  "approver_roles": [
+                    "sre",
+                    "platform_engineer"
+                  ]
+                }
+              }
+            ],
+            "approver_roles": [
+              "sre",
+              "platform_engineer"
+            ],
+            "blocking": {
+              "guard": "idempotency",
+              "verdict": "hold",
+              "reason": "non-idempotent, irreversible: non-idempotent or irreversible actions always wait for approval",
+              "facts": {
+                "idempotency_class": "non-idempotent",
+                "reversibility": {
+                  "reversible": false,
+                  "how": "cannot be undone: every replica is recycled, and each run restarts them all again"
+                }
+              }
+            },
+            "code": "APPROVAL_REQUIRED"
+          },
+          "safety_summary": "held by idempotency: non-idempotent, irreversible: non-idempotent or irreversible actions always wait for approval",
+          "requires_approval": true,
+          "approval_state": "pending",
+          "approval": {
+            "state": "pending",
+            "requested_at": "2026-12-04T17:23:31.204392+00:00",
+            "roles": [
+              "sre",
+              "platform_engineer"
+            ]
+          }
+        },
+        {
+          "id": "PLAN-0001-A3",
+          "kind": "quarantine",
+          "ladder_level": "quarantine",
+          "ladder_rank": 6,
+          "title": "Eject payments-api-7d9f8c6b5-x4k2p from load balancing",
+          "tool": "apply_simulated_action",
+          "target": "Pod/payments-api-7d9f8c6b5-x4k2p",
+          "field": "metadata.labels[mesh-eligible]",
+          "from_value": "true",
+          "to_value": "false",
+          "idempotency_class": "idempotent",
+          "reversibility": {
+            "reversible": true,
+            "how": "set the label back to true"
+          },
+          "blast_radius": {
+            "scope": "replica",
+            "detail": "one replica (payments-api-7d9f8c6b5-x4k2p)"
+          },
+          "expected_effect": "no traffic reaches the replica while it is investigated",
+          "why": "if the replacement crashes again, isolate it instead of retrying",
+          "evidence": [
+            "MET-E6",
+            "MET-E5",
+            "LOG-E1",
+            "SPN-E1"
+          ],
+          "change_ref": {
+            "change_id": "MET-E5",
+            "change_event": "pod state transition (kube state metrics)",
+            "commit_sha": null,
+            "author": null,
+            "committed_at": null,
+            "message": "",
+            "is_emergency": false,
+            "source": "k8s_state",
+            "repository": null,
+            "path": null,
+            "object": "Pod/payments-api-7d9f8c6b5-x4k2p",
+            "field": "status.ready"
+          },
+          "repository": null,
+          "path": null,
+          "idempotency_key": "PLAN-0001:quarantine:4228b0d575c0",
+          "edited": null,
+          "related_changes": [],
+          "incident_id": "INC-0001",
+          "plan_id": "PLAN-0001",
+          "status": "held",
+          "safety": {
+            "verdict": "needs_approval",
+            "decisions": [
+              {
+                "guard": "human_recency",
+                "verdict": "n/a",
+                "reason": "the action does not revert a recorded change",
+                "facts": {}
+              },
+              {
+                "guard": "emergency_change",
+                "verdict": "n/a",
+                "reason": "the action does not revert a recorded change",
+                "facts": {}
+              },
+              {
+                "guard": "self_heal_owner",
+                "verdict": "n/a",
+                "reason": "object is not GitOps-managed",
+                "facts": {}
+              },
+              {
+                "guard": "sync_window",
+                "verdict": "pass",
+                "reason": "no sync window applies",
+                "facts": {}
+              },
+              {
+                "guard": "idempotency",
+                "verdict": "pass",
+                "reason": "idempotent and reversible (set the label back to true)",
+                "facts": {}
+              },
+              {
+                "guard": "blast_radius",
+                "verdict": "pass",
+                "reason": "blast radius replica: one replica (payments-api-7d9f8c6b5-x4k2p)",
+                "facts": {}
+              },
+              {
+                "guard": "autonomy",
+                "verdict": "hold",
+                "reason": "L2 (act with approval) - config autonomy.per_action.quarantine",
+                "facts": {
+                  "level": "L2",
+                  "source": "config autonomy.per_action.quarantine"
+                }
+              },
+              {
+                "guard": "approval",
+                "verdict": "hold",
+                "reason": "awaiting approval from sre or platform_engineer",
+                "facts": {
+                  "approver_roles": [
+                    "sre",
+                    "platform_engineer"
+                  ]
+                }
+              }
+            ],
+            "approver_roles": [
+              "sre",
+              "platform_engineer"
+            ],
+            "blocking": {
+              "guard": "autonomy",
+              "verdict": "hold",
+              "reason": "L2 (act with approval) - config autonomy.per_action.quarantine",
+              "facts": {
+                "level": "L2",
+                "source": "config autonomy.per_action.quarantine"
+              }
+            },
+            "code": "APPROVAL_REQUIRED"
+          },
+          "safety_summary": "held by autonomy: L2 (act with approval) - config autonomy.per_action.quarantine",
+          "requires_approval": true,
+          "approval_state": "pending",
+          "approval": {
+            "state": "pending",
+            "requested_at": "2026-12-04T17:23:31.204401+00:00",
+            "roles": [
+              "sre",
+              "platform_engineer"
+            ]
+          }
+        },
+        {
+          "id": "PLAN-0001-A4",
+          "kind": "escalate",
+          "ladder_level": "escalate",
+          "ladder_rank": 7,
+          "title": "Escalate to TEAM-PAYMENTS with the evidence bundle",
+          "tool": "ask_operator",
+          "target": "Team/TEAM-PAYMENTS",
+          "field": null,
+          "from_value": null,
+          "to_value": null,
+          "idempotency_class": "idempotent",
+          "reversibility": {
+            "reversible": true,
+            "how": "nothing to undo: escalation only hands ownership to a human"
+          },
+          "blast_radius": {
+            "scope": "none",
+            "detail": "no system is changed"
+          },
+          "expected_effect": "a human owns the outcome",
+          "why": "the last ladder level is always a human",
+          "evidence": [
+            "MET-E6",
+            "MET-E5",
+            "LOG-E1",
+            "SPN-E1"
+          ],
+          "change_ref": null,
+          "repository": null,
+          "path": null,
+          "idempotency_key": "PLAN-0001:escalate:8b38dd84c690",
+          "edited": null,
+          "related_changes": [],
+          "incident_id": "INC-0001",
+          "plan_id": "PLAN-0001",
+          "status": "ready",
+          "safety": {
+            "verdict": "auto",
+            "decisions": [
+              {
+                "guard": "human_recency",
+                "verdict": "n/a",
+                "reason": "the action does not revert a recorded change",
+                "facts": {}
+              },
+              {
+                "guard": "emergency_change",
+                "verdict": "n/a",
+                "reason": "the action does not revert a recorded change",
+                "facts": {}
+              },
+              {
+                "guard": "self_heal_owner",
+                "verdict": "n/a",
+                "reason": "object is not GitOps-managed",
+                "facts": {}
+              },
+              {
+                "guard": "sync_window",
+                "verdict": "pass",
+                "reason": "no sync window applies",
+                "facts": {}
+              },
+              {
+                "guard": "idempotency",
+                "verdict": "pass",
+                "reason": "idempotent and reversible (nothing to undo: escalation only hands ownership to a human)",
+                "facts": {}
+              },
+              {
+                "guard": "blast_radius",
+                "verdict": "pass",
+                "reason": "blast radius none: no system is changed",
+                "facts": {}
+              },
+              {
+                "guard": "autonomy",
+                "verdict": "pass",
+                "reason": "L3 (act within guardrails) - config autonomy.per_action.escalate",
+                "facts": {
+                  "level": "L3",
+                  "source": "config autonomy.per_action.escalate"
+                }
+              },
+              {
+                "guard": "approval",
+                "verdict": "n/a",
+                "reason": "no guard requires approval",
+                "facts": {}
+              }
+            ],
+            "approver_roles": [
+              "sre",
+              "platform_engineer"
+            ],
+            "blocking": null,
+            "code": null
+          },
+          "safety_summary": "runs automatically: every guard passed",
+          "requires_approval": false,
+          "approval_state": "not_required"
+        }
+      ],
+      "considered": [
+        {
+          "ladder_level": "retry_with_backoff",
+          "ladder_rank": 1,
+          "text": "retry with backoff",
+          "reason": "the mesh already retries away from the crashed replica; user impact is limited to it"
+        },
+        {
+          "ladder_level": "circuit_break",
+          "ladder_rank": 3,
+          "text": "circuit-break",
+          "reason": "one replica of six; outlier detection covers it"
+        },
+        {
+          "ladder_level": "fall_back",
+          "ladder_rank": 4,
+          "text": "fall back",
+          "reason": "the other replicas are healthy"
+        },
+        {
+          "ladder_level": "roll_back",
+          "ladder_rank": 5,
+          "text": "roll back",
+          "reason": "no configuration change caused the crash; there is nothing to roll back"
+        }
+      ],
+      "notes": [],
+      "status": "proposed",
+      "created_by": {
+        "actor": "auto-agent",
+        "role": "agent"
+      }
+    },
+    "history": [
+      {
+        "id": "EVT-000002",
+        "seq": 2,
+        "entity_id": "INC-0001",
+        "event_type": "incident_detected",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:23:30.940628+00:00",
+        "note": "pod payments-api-7d9f8c6b5-x4k2p not ready (MET-E6)",
+        "before": null,
+        "after": null,
+        "data": {
+          "replay_offset_s": 300,
+          "detected_at": "2026-12-02T20:05:00+00:00",
+          "dataset": "DS-0001"
+        }
+      },
+      {
+        "id": "EVT-000003",
+        "seq": 3,
+        "entity_id": "INC-0001",
+        "event_type": "indicator_computed",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:23:30.940650+00:00",
+        "note": "SLI 99.9600% (12/30,000 user-visible failures) at objective 99.900%; short-window burn 0.4x; tiers firing none; exclusions: none removed",
+        "before": null,
+        "after": {
+          "objective": 0.999,
+          "sli": 0.9996,
+          "error_rate": 0.0004,
+          "errors": 12,
+          "total": 30000,
+          "single_window_burn": 0.3999999999999997,
+          "tiers_firing": [],
+          "budget_consumed": 4.629629629629625e-05
+        },
+        "data": null
+      },
+      {
+        "id": "EVT-000004",
+        "seq": 4,
+        "entity_id": "INC-0001",
+        "event_type": "status_changed",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:23:30.940722+00:00",
+        "note": "evidence correlation started",
+        "before": "DETECTED",
+        "after": "ATTRIBUTING",
+        "data": null
+      },
+      {
+        "id": "EVT-000005",
+        "seq": 5,
+        "entity_id": "INC-0001",
+        "event_type": "ai_processing",
+        "actor": "reasoning:llm",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:23:30.940764+00:00",
+        "note": "log classification by llm (qwen2.5:3b-instruct) in 8625 ms",
+        "before": null,
+        "after": null,
+        "data": {
+          "adapter": "llm",
+          "model": "qwen2.5:3b-instruct",
+          "ok": true,
+          "fell_back": false,
+          "error": null,
+          "manual_review": false,
+          "duration_ms": 8625,
+          "rejected": [],
+          "tokens": 413,
+          "output_id": null
+        }
+      },
+      {
+        "id": "EVT-000006",
+        "seq": 6,
+        "entity_id": "INC-0001",
+        "event_type": "ai_processing",
+        "actor": "reasoning:llm",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:23:30.940884+00:00",
+        "note": "semantic reasoning by llm (qwen2.5:3b-instruct) in 16076 ms",
+        "before": null,
+        "after": null,
+        "data": {
+          "adapter": "llm",
+          "model": "qwen2.5:3b-instruct",
+          "ok": true,
+          "fell_back": false,
+          "error": null,
+          "manual_review": false,
+          "duration_ms": 16076,
+          "rejected": [],
+          "tokens": 493,
+          "output_id": null
+        }
+      },
+      {
+        "id": "EVT-000007",
+        "seq": 7,
+        "entity_id": "INC-0001",
+        "event_type": "ai_processing",
+        "actor": "reasoning:llm",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:23:30.940897+00:00",
+        "note": "semantic reasoning by llm (qwen2.5:3b-instruct) in 20299 ms",
+        "before": null,
+        "after": null,
+        "data": {
+          "adapter": "llm",
+          "model": "qwen2.5:3b-instruct",
+          "ok": true,
+          "fell_back": false,
+          "error": null,
+          "manual_review": false,
+          "duration_ms": 20299,
+          "rejected": [],
+          "tokens": 813,
+          "output_id": null
+        }
+      },
+      {
+        "id": "EVT-000008",
+        "seq": 8,
+        "entity_id": "INC-0001",
+        "event_type": "cause_attributed",
+        "actor": "reasoning:llm+rules",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:23:30.940908+00:00",
+        "note": "caused by Pod/payments-api-7d9f8c6b5-x4k2p status.ready true -> false (CrashLoopBackOff, 7 restarts) (pod state transition (kube state metrics)); mode pod_crash; ruled out: 1",
+        "before": null,
+        "after": null,
+        "data": {
+          "evidence": [
+            {
+              "kind": "metric",
+              "id": "MET-E6",
+              "why": "one replica not ready; the other replicas serve"
+            },
+            {
+              "kind": "metric",
+              "id": "MET-E5",
+              "why": "payments-api-7d9f8c6b5-x4k2p restarted 7 times"
+            },
+            {
+              "kind": "log",
+              "id": "LOG-E1",
+              "why": "The message indicates a pod crash, which is a pod_crash failure mode."
+            },
+            {
+              "kind": "span",
+              "id": "SPN-E1",
+              "why": "SERVER span of payments-api"
+            }
+          ],
+          "cause": {
+            "object_kind": "Pod",
+            "object_name": "payments-api-7d9f8c6b5-x4k2p",
+            "object": "Pod/payments-api-7d9f8c6b5-x4k2p",
+            "field": "status.ready",
+            "previous_value": "true",
+            "current_value": "false (CrashLoopBackOff, 7 restarts)",
+            "change_event": "pod state transition (kube state metrics)",
+            "change_id": "MET-E5",
+            "source": "k8s_state",
+            "repository": null,
+            "path": null,
+            "commit_sha": null,
+            "author": null,
+            "committed_at": null,
+            "merged_at": null,
+            "synced_at": null,
+            "message": "",
+            "is_emergency": false,
+            "related_changes": [],
+            "workload": "payments-api"
+          }
+        }
+      },
+      {
+        "id": "EVT-000009",
+        "seq": 9,
+        "entity_id": "INC-0001",
+        "event_type": "status_changed",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:23:30.940935+00:00",
+        "note": "object, field and value named with a ruled-out alternative",
+        "before": "ATTRIBUTING",
+        "after": "ATTRIBUTED",
+        "data": null
+      },
+      {
+        "id": "EVT-000010",
+        "seq": 10,
+        "entity_id": "INC-0001",
+        "event_type": "severity_changed",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:23:30.940971+00:00",
+        "note": "degradation confined to one replica (payments-api-7d9f8c6b5-x4k2p); user-visible burn 0.4x is below the 14.4x page threshold",
+        "before": null,
+        "after": "SEV-2",
+        "data": null
+      },
+      {
+        "id": "EVT-000011",
+        "seq": 11,
+        "entity_id": "INC-0001",
+        "event_type": "attribution_confirmed",
+        "actor": "smoke-test-operator",
+        "role": "sre",
+        "timestamp": "2026-12-04T17:23:30.982087+00:00",
+        "note": "Controlled fixture E: verify the single crashed pod in an isolated simulated cluster.",
+        "before": null,
+        "after": {
+          "object_kind": "Pod",
+          "object_name": "payments-api-7d9f8c6b5-x4k2p",
+          "object": "Pod/payments-api-7d9f8c6b5-x4k2p",
+          "field": "status.ready",
+          "previous_value": "true",
+          "current_value": "false (CrashLoopBackOff, 7 restarts)",
+          "change_event": "pod state transition (kube state metrics)",
+          "change_id": "MET-E5",
+          "source": "k8s_state",
+          "repository": null,
+          "path": null,
+          "commit_sha": null,
+          "author": null,
+          "committed_at": null,
+          "merged_at": null,
+          "synced_at": null,
+          "message": "",
+          "is_emergency": false,
+          "related_changes": [],
+          "workload": "payments-api"
+        },
+        "data": null
+      },
+      {
+        "id": "EVT-000012",
+        "seq": 12,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:23:31.081606+00:00",
+        "note": "step 1 observe query_metrics: 6 metric series: http_requests_total=30000, http_requests_errors_total=12, kube_deployment_status_replicas_ready=5, kube_deployment_spec_replicas=6, kube_pod_container_status_restarts_total=7, kube_po",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 1,
+          "at": "2026-12-04T17:23:31.081516+00:00",
+          "kind": "observe",
+          "tool": "query_metrics",
+          "args": {
+            "dataset_id": "DS-0001"
+          },
+          "input_digest": "sha256:d680d249907bcd01",
+          "reasoning_summary": "read the edge and mesh counters",
+          "result": "6 metric series: http_requests_total=30000, http_requests_errors_total=12, kube_deployment_status_replicas_ready=5, kube_deployment_spec_replicas=6, kube_pod_container_status_restarts_total=7, kube_pod_status_ready=0",
+          "guardrails": [
+            {
+              "guardrail": "tool",
+              "verdict": "pass",
+              "reason": "query_metrics allowlisted, arguments match its schema"
+            }
+          ],
+          "duration_ms": 1,
+          "tokens": 0,
+          "model_output_id": null,
+          "tool_call": true,
+          "budget": {
+            "steps": 1,
+            "tool_calls": 1,
+            "tokens": 1719,
+            "wall_seconds": 45.06150810001418
+          }
+        }
+      },
+      {
+        "id": "EVT-000013",
+        "seq": 13,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:23:31.099737+00:00",
+        "note": "step 2 observe list_changes: 0 change events: ",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 2,
+          "at": "2026-12-04T17:23:31.099663+00:00",
+          "kind": "observe",
+          "tool": "list_changes",
+          "args": {
+            "dataset_id": "DS-0001"
+          },
+          "input_digest": "sha256:d680d249907bcd01",
+          "reasoning_summary": "read the change history for the window",
+          "result": "0 change events: ",
+          "guardrails": [
+            {
+              "guardrail": "tool",
+              "verdict": "pass",
+              "reason": "list_changes allowlisted, arguments match its schema"
+            }
+          ],
+          "duration_ms": 1,
+          "tokens": 0,
+          "model_output_id": null,
+          "tool_call": true,
+          "budget": {
+            "steps": 2,
+            "tool_calls": 2,
+            "tokens": 1719,
+            "wall_seconds": 45.079638900002465
+          }
+        }
+      },
+      {
+        "id": "EVT-000014",
+        "seq": 14,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:23:31.127897+00:00",
+        "note": "step 3 plan propose_attribution: caused by Pod/payments-api-7d9f8c6b5-x4k2p status.ready true -> false (CrashLoopBackOff, 7 restarts) (pod state transition (kube state metrics)); a human confirms or corrects it",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 3,
+          "at": "2026-12-04T17:23:31.127833+00:00",
+          "kind": "plan",
+          "tool": "propose_attribution",
+          "args": {
+            "incident_id": "INC-0001"
+          },
+          "input_digest": "sha256:53814d31f13f3f22",
+          "reasoning_summary": "propose the mechanism-based attribution",
+          "result": "caused by Pod/payments-api-7d9f8c6b5-x4k2p status.ready true -> false (CrashLoopBackOff, 7 restarts) (pod state transition (kube state metrics)); a human confirms or corrects it",
+          "guardrails": [
+            {
+              "guardrail": "tool",
+              "verdict": "pass",
+              "reason": "propose_attribution allowlisted, arguments match its schema"
+            }
+          ],
+          "duration_ms": 11,
+          "tokens": 0,
+          "model_output_id": null,
+          "tool_call": true,
+          "budget": {
+            "steps": 3,
+            "tool_calls": 3,
+            "tokens": 1719,
+            "wall_seconds": 45.107799499994144
+          }
+        }
+      },
+      {
+        "id": "EVT-000015",
+        "seq": 15,
+        "entity_id": "INC-0001",
+        "event_type": "status_changed",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:23:31.169990+00:00",
+        "note": "remediation ladder plan being assembled",
+        "before": "ATTRIBUTED",
+        "after": "PLANNING",
+        "data": null
+      },
+      {
+        "id": "EVT-000016",
+        "seq": 16,
+        "entity_id": "INC-0001",
+        "event_type": "plan_proposed",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:23:31.204361+00:00",
+        "note": "L2 refresh: Replace the crashed replica payments-api-7d9f8c6b5-x4k2p [runs automatically: every guard passed]; L2 refresh: Rolling restart of Deployment/payments-api (all replicas) [held by idempotency: non-idempotent, irreversible: non-idempotent or irreversible actions always wait for approval]; L6 quarantine: Eject payments-api-7d9f8c6b5-x4k2p from load balancing [held by autonomy: L2 (act with approval) - config autonomy.per_action.quarantine]; L7 escalate: Escalate to TEAM-PAYMENTS with the evidence bundle [runs automatically: every guard passed]",
+        "before": null,
+        "after": null,
+        "data": {
+          "plan_id": "PLAN-0001",
+          "actions": [
+            {
+              "id": "PLAN-0001-A1",
+              "kind": "refresh",
+              "ladder_level": "refresh",
+              "ladder_rank": 2,
+              "idempotency_class": "idempotent",
+              "reversibility": {
+                "reversible": true,
+                "how": "nothing to undo: the ReplicaSet recreates the pod from the unchanged Deployment spec"
+              },
+              "blast_radius": {
+                "scope": "replica",
+                "detail": "one replica (payments-api-7d9f8c6b5-x4k2p) of payments-api"
+              },
+              "status": "ready"
+            },
+            {
+              "id": "PLAN-0001-A2",
+              "kind": "refresh",
+              "ladder_level": "refresh",
+              "ladder_rank": 2,
+              "idempotency_class": "non-idempotent",
+              "reversibility": {
+                "reversible": false,
+                "how": "cannot be undone: every replica is recycled, and each run restarts them all again"
+              },
+              "blast_radius": {
+                "scope": "service",
+                "detail": "every replica of payments-api, including the healthy ones"
+              },
+              "status": "held"
+            },
+            {
+              "id": "PLAN-0001-A3",
+              "kind": "quarantine",
+              "ladder_level": "quarantine",
+              "ladder_rank": 6,
+              "idempotency_class": "idempotent",
+              "reversibility": {
+                "reversible": true,
+                "how": "set the label back to true"
+              },
+              "blast_radius": {
+                "scope": "replica",
+                "detail": "one replica (payments-api-7d9f8c6b5-x4k2p)"
+              },
+              "status": "held"
+            },
+            {
+              "id": "PLAN-0001-A4",
+              "kind": "escalate",
+              "ladder_level": "escalate",
+              "ladder_rank": 7,
+              "idempotency_class": "idempotent",
+              "reversibility": {
+                "reversible": true,
+                "how": "nothing to undo: escalation only hands ownership to a human"
+              },
+              "blast_radius": {
+                "scope": "none",
+                "detail": "no system is changed"
+              },
+              "status": "ready"
+            }
+          ],
+          "considered": [
+            {
+              "ladder_level": "retry_with_backoff",
+              "ladder_rank": 1,
+              "text": "retry with backoff",
+              "reason": "the mesh already retries away from the crashed replica; user impact is limited to it"
+            },
+            {
+              "ladder_level": "circuit_break",
+              "ladder_rank": 3,
+              "text": "circuit-break",
+              "reason": "one replica of six; outlier detection covers it"
+            },
+            {
+              "ladder_level": "fall_back",
+              "ladder_rank": 4,
+              "text": "fall back",
+              "reason": "the other replicas are healthy"
+            },
+            {
+              "ladder_level": "roll_back",
+              "ladder_rank": 5,
+              "text": "roll back",
+              "reason": "no configuration change caused the crash; there is nothing to roll back"
+            }
+          ]
+        }
+      },
+      {
+        "id": "EVT-000017",
+        "seq": 17,
+        "entity_id": "INC-0001",
+        "event_type": "approval_requested",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:23:31.204396+00:00",
+        "note": "Rolling restart of Deployment/payments-api (all replicas): held by idempotency: non-idempotent, irreversible: non-idempotent or irreversible actions always wait for approval; approver role: sre or platform_engineer",
+        "before": null,
+        "after": null,
+        "data": {
+          "plan_id": "PLAN-0001",
+          "action_id": "PLAN-0001-A2",
+          "guards": [
+            {
+              "guard": "human_recency",
+              "verdict": "n/a",
+              "reason": "the action does not revert a recorded change",
+              "facts": {}
+            },
+            {
+              "guard": "emergency_change",
+              "verdict": "n/a",
+              "reason": "the action does not revert a recorded change",
+              "facts": {}
+            },
+            {
+              "guard": "self_heal_owner",
+              "verdict": "n/a",
+              "reason": "object is not GitOps-managed",
+              "facts": {}
+            },
+            {
+              "guard": "sync_window",
+              "verdict": "pass",
+              "reason": "no sync window applies",
+              "facts": {}
+            },
+            {
+              "guard": "idempotency",
+              "verdict": "hold",
+              "reason": "non-idempotent, irreversible: non-idempotent or irreversible actions always wait for approval",
+              "facts": {
+                "idempotency_class": "non-idempotent",
+                "reversibility": {
+                  "reversible": false,
+                  "how": "cannot be undone: every replica is recycled, and each run restarts them all again"
+                }
+              }
+            },
+            {
+              "guard": "blast_radius",
+              "verdict": "hold",
+              "reason": "blast radius 'service' is wider than route, replica, subset: every replica of payments-api, including the healthy ones",
+              "facts": {
+                "scope": "service"
+              }
+            },
+            {
+              "guard": "autonomy",
+              "verdict": "pass",
+              "reason": "L3 (act within guardrails) - config autonomy.per_action.refresh",
+              "facts": {
+                "level": "L3",
+                "source": "config autonomy.per_action.refresh"
+              }
+            },
+            {
+              "guard": "approval",
+              "verdict": "hold",
+              "reason": "awaiting approval from sre or platform_engineer",
+              "facts": {
+                "approver_roles": [
+                  "sre",
+                  "platform_engineer"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "EVT-000018",
+        "seq": 18,
+        "entity_id": "INC-0001",
+        "event_type": "approval_requested",
+        "actor": "cha-bagan-ops",
+        "role": "platform",
+        "timestamp": "2026-12-04T17:23:31.204404+00:00",
+        "note": "Eject payments-api-7d9f8c6b5-x4k2p from load balancing: held by autonomy: L2 (act with approval) - config autonomy.per_action.quarantine; approver role: sre or platform_engineer",
+        "before": null,
+        "after": null,
+        "data": {
+          "plan_id": "PLAN-0001",
+          "action_id": "PLAN-0001-A3",
+          "guards": [
+            {
+              "guard": "human_recency",
+              "verdict": "n/a",
+              "reason": "the action does not revert a recorded change",
+              "facts": {}
+            },
+            {
+              "guard": "emergency_change",
+              "verdict": "n/a",
+              "reason": "the action does not revert a recorded change",
+              "facts": {}
+            },
+            {
+              "guard": "self_heal_owner",
+              "verdict": "n/a",
+              "reason": "object is not GitOps-managed",
+              "facts": {}
+            },
+            {
+              "guard": "sync_window",
+              "verdict": "pass",
+              "reason": "no sync window applies",
+              "facts": {}
+            },
+            {
+              "guard": "idempotency",
+              "verdict": "pass",
+              "reason": "idempotent and reversible (set the label back to true)",
+              "facts": {}
+            },
+            {
+              "guard": "blast_radius",
+              "verdict": "pass",
+              "reason": "blast radius replica: one replica (payments-api-7d9f8c6b5-x4k2p)",
+              "facts": {}
+            },
+            {
+              "guard": "autonomy",
+              "verdict": "hold",
+              "reason": "L2 (act with approval) - config autonomy.per_action.quarantine",
+              "facts": {
+                "level": "L2",
+                "source": "config autonomy.per_action.quarantine"
+              }
+            },
+            {
+              "guard": "approval",
+              "verdict": "hold",
+              "reason": "awaiting approval from sre or platform_engineer",
+              "facts": {
+                "approver_roles": [
+                  "sre",
+                  "platform_engineer"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "EVT-000019",
+        "seq": 19,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:23:31.273653+00:00",
+        "note": "step 4 plan propose_plan: plan PLAN-0001: L2 refresh [ready]; L2 refresh [held]; L6 quarantine [held]; L7 escalate [ready] -> PLANNING",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 4,
+          "at": "2026-12-04T17:23:31.273588+00:00",
+          "kind": "plan",
+          "tool": "propose_plan",
+          "args": {
+            "incident_id": "INC-0001"
+          },
+          "input_digest": "sha256:53814d31f13f3f22",
+          "reasoning_summary": "build the recovery-ladder plan (code decides safety)",
+          "result": "plan PLAN-0001: L2 refresh [ready]; L2 refresh [held]; L6 quarantine [held]; L7 escalate [ready] -> PLANNING",
+          "guardrails": [
+            {
+              "guardrail": "tool",
+              "verdict": "pass",
+              "reason": "propose_plan allowlisted, arguments match its schema"
+            }
+          ],
+          "duration_ms": 115,
+          "tokens": 0,
+          "model_output_id": null,
+          "tool_call": true,
+          "budget": {
+            "steps": 4,
+            "tool_calls": 4,
+            "tokens": 1719,
+            "wall_seconds": 45.25355520006269
+          }
+        }
+      },
+      {
+        "id": "EVT-000020",
+        "seq": 20,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:24:33.406773+00:00",
+        "note": "step 5 reflect propose_plan: manual review required: model unavailable (ollama at http://localhost:11434: timed out); rules fallback answered, human review required",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 5,
+          "at": "2026-12-04T17:24:33.406590+00:00",
+          "kind": "reflect",
+          "tool": "propose_plan",
+          "args": {},
+          "input_digest": "sha256:2c1710bfdfef96dd",
+          "reasoning_summary": "model (rules (fallback from llm)) proposes the next step",
+          "result": "manual review required: model unavailable (ollama at http://localhost:11434: timed out); rules fallback answered, human review required",
+          "guardrails": [
+            {
+              "guardrail": "output",
+              "verdict": "flag",
+              "reason": "model unavailable (ollama at http://localhost:11434: timed out); rules fallback answered, human review required"
+            }
+          ],
+          "duration_ms": 62037,
+          "tokens": 0,
+          "model_output_id": null,
+          "tool_call": false,
+          "budget": {
+            "steps": 5,
+            "tool_calls": 4,
+            "tokens": 1719,
+            "wall_seconds": 107.38667180016637
+          }
+        }
+      },
+      {
+        "id": "EVT-000021",
+        "seq": 21,
+        "entity_id": "INC-0001",
+        "event_type": "agent_step",
+        "actor": "auto-agent",
+        "role": "agent",
+        "timestamp": "2026-12-04T17:24:33.418307+00:00",
+        "note": "step 6 ask ask_operator: question for the operator: The reasoning model failed. Please review the rules fallback before any fix.",
+        "before": null,
+        "after": null,
+        "data": {
+          "run_id": "RUN-0001",
+          "step": 6,
+          "at": "2026-12-04T17:24:33.418136+00:00",
+          "kind": "ask",
+          "tool": "ask_operator",
+          "args": {
+            "incident_id": "INC-0001",
+            "question": "The reasoning model failed. Please review the rules fallback before any fix."
+          },
+          "input_digest": "sha256:0d1714abf9f8c115",
+          "reasoning_summary": "model failure: hand control to a human",
+          "result": "question for the operator: The reasoning model failed. Please review the rules fallback before any fix.",
+          "guardrails": [
+            {
+              "guardrail": "tool",
+              "verdict": "pass",
+              "reason": "ask_operator allowlisted, arguments match its schema"
+            }
+          ],
+          "duration_ms": 0,
+          "tokens": 0,
+          "model_output_id": null,
+          "tool_call": true,
+          "budget": {
+            "steps": 6,
+            "tool_calls": 5,
+            "tokens": 1719,
+            "wall_seconds": 107.39820479997434
+          }
+        }
+      }
+    ],
+    "allowed_transitions": [
+      "AWAITING_APPROVAL",
+      "ESCALATED",
+      "EXECUTING",
+      "NEEDS_REVIEW"
+    ]
+  },
+  "effects": []
+}

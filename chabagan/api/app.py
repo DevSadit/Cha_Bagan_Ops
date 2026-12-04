@@ -3,6 +3,7 @@ domain errors to the statement's error body {"error","message","detail"}."""
 from __future__ import annotations
 
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
@@ -13,8 +14,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from ..bootstrap import ROOT, App, build
+from ..core.agent import trajectory
 from ..core.commands import DomainError, Invalid, NotFound
 from ..core.config import ConfigError
+from ..core.events import event as ev
 
 UI_DIR = Path(__file__).resolve().parent.parent / "ui"
 
@@ -53,6 +56,48 @@ class SeverityPatch(BaseModel):
     role: str
 
 
+class Actor(BaseModel):
+    model_config = {'str_strip_whitespace': True}
+    actor: str = Field(min_length=1)
+    role: str
+
+
+class Rationale(Actor):
+    rationale: str = Field(min_length=1)
+
+
+class ApprovalEdits(BaseModel):
+    to_value: str
+
+
+class ApprovalDecision(Rationale):
+    plan_id: str
+    action_id: str
+    decision: Literal["approve", "reject", "escalate"]
+    edits: ApprovalEdits | None = None
+
+
+class ExecuteRequest(BaseModel):
+    plan_id: str | None = None
+    action_id: str | None = None
+    actor: str | None = None
+    role: str | None = None
+    idempotency_key: str | None = None
+    dry_run: bool = False
+
+
+class AutonomyPatch(Rationale):
+    level: Literal["L0", "L1", "L2", "L3"] | None = None
+
+
+class KillSwitch(Rationale):
+    on: bool
+
+
+class AgentRun(BaseModel):
+    adapter: Literal["configured", "rules", "fault"] = "configured"
+
+
 class ObjectivePatch(BaseModel):
     service: str = "payments-api"
     objective: float = Field(gt=0, lt=1)
@@ -63,8 +108,14 @@ class ObjectivePatch(BaseModel):
 def create_app(app_ctx: App | None = None) -> FastAPI:
     ctx = app_ctx or build()
     svc = ctx.service
-    api = FastAPI(title="CHA-BAGAN OPS AI", version="0.1.0-cp1",
-                  description="Agentic incident commander for the Kolapata Pay service mesh (Checkpoint 1: Observe and Attribute)")
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        ctx.runner.start_sweeper()          # approval timeouts escalate, never auto-approve
+        yield
+
+    api = FastAPI(title="CHA-BAGAN OPS AI", version="0.2.0-cp2", lifespan=lifespan,
+                  description="Agentic incident commander for the Kolapata Pay service mesh "
+                              "(Checkpoint 2: observe, attribute, decide, remediate, verify - bounded agent under guardrails)")
     api.state.ctx = ctx
     instance = os.environ.get("INSTANCE_ID", "api-1")
 
@@ -88,7 +139,13 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     # ------------------------------------------------------------------ health
     @api.get("/health")
     def health():
-        return {"status": "ok", "instance": instance}
+        """Liveness of the platform itself - served from its own store even when the monitored service is down."""
+        latest = ctx.store.list_incidents()[:1]
+        monitored = svc.monitored_status(latest[0]["dataset_id"]) if latest else {"state": "unknown"}
+        return {"status": "ok", "instance": instance, "kill_switch": svc.kill_switch(),
+                "monitored_service": monitored | {"incident": latest[0]["id"] if latest else None},
+                "mode": "degraded: monitored service down, platform status and history still served" if monitored.get("state") == "down"
+                        else "normal"}
 
     @api.get("/ready")
     def ready():
@@ -189,6 +246,84 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     def recompute(iid: str):
         return svc.recompute(iid)
 
+    # ------------------------------------------------------------------ R4-R6 decide / remediate / verify
+    @api.post("/incidents/{iid}/plans", status_code=201)
+    def create_plan(iid: str, body: Actor):
+        return svc.create_plan(iid, body.actor, body.role)
+
+    @api.post("/incidents/{iid}/approvals")
+    def approvals(iid: str, body: ApprovalDecision):
+        return svc.decide_approval(iid, body.plan_id, body.action_id, body.decision, body.actor, body.role, body.rationale,
+                                   body.edits.model_dump() if body.edits else None)
+
+    @api.post("/incidents/{iid}/actions")
+    def actions(iid: str, body: ExecuteRequest):
+        res = svc.execute(iid, body.plan_id, body.action_id, body.actor or "", body.role or "", body.idempotency_key,
+                          body.dry_run)
+        return JSONResponse(json_safe(res), status_code=200 if res.get("replayed") or res.get("dry_run") else 201)
+
+    @api.post("/incidents/{iid}/verification")
+    def verification(iid: str, body: Actor):
+        return svc.verify(iid, body.actor, body.role)
+
+    @api.post("/incidents/{iid}/closure")
+    def closure(iid: str, body: Rationale):
+        return svc.close(iid, body.actor, body.role, body.rationale)
+
+    @api.post("/incidents/{iid}/resume")
+    def resume(iid: str, body: Rationale):
+        return svc.resume(iid, body.actor, body.role, body.rationale)
+
+    @api.post("/incidents/{iid}/reopen")
+    def reopen(iid: str, body: Rationale):
+        return svc.reopen(iid, body.actor, body.role, body.rationale)
+
+    @api.put("/incidents/{iid}/autonomy")
+    def autonomy(iid: str, body: AutonomyPatch):
+        return svc.set_autonomy(iid, body.level, body.actor, body.role, body.rationale)
+
+    # ------------------------------------------------------------------ R15 agent
+    @api.get("/agent")
+    def agent_info():
+        a = ctx.config.agent_config()
+        return {"kill_switch": svc.kill_switch(), "default_level": a.default_level, "per_action": a.per_action,
+                "tools": a.tools, "budgets": {k: getattr(a, k) for k in ("max_agent_steps", "max_tool_calls", "max_tokens",
+                                                                        "max_wall_clock_seconds", "max_identical_plans",
+                                                                        "max_actions_per_hour")},
+                "approval_timeout_minutes": a.approval_timeout_minutes, "approval_roles": a.approval_roles,
+                "reasoning_adapters": ctx.runner.adapters(), "configured_reasoning": ctx.adapters.get("reasoning")}
+
+    @api.put("/agent/kill-switch")
+    def kill_switch(body: KillSwitch):
+        out = svc.set_kill_switch(body.on, body.actor, body.role, body.rationale)
+        out["agents_stopped"] = ctx.runner.stop_all() if body.on else 0
+        return out
+
+    @api.post("/incidents/{iid}/agent/run", status_code=202)
+    def agent_run(iid: str, body: AgentRun):
+        try:
+            return ctx.runner.start(iid, body.adapter)
+        except ValueError as exc:
+            raise Invalid(str(exc), "field: adapter")
+
+    @api.post("/incidents/{iid}/agent/takeover")
+    def agent_takeover(iid: str, body: Rationale):
+        svc._check_actor(body.actor, body.role)
+        svc.incident(iid)
+        stopped = ctx.runner.take_over(iid)
+        svc.store.commit(None, [ev("agent_run_finished", iid, body.actor, body.role, svc.audit_clock.now(),
+                                   f"{body.actor} took over the incident: {body.rationale}" + ("; running agent stopped" if stopped else ""))])
+        return {"stopped": stopped}
+
+    @api.get("/incidents/{iid}/trajectory")
+    def get_trajectory(iid: str):
+        svc.incident(iid)
+        return {"incident_id": iid, "running": ctx.runner.status(iid), "runs": trajectory(ctx.store.history(iid))}
+
+    @api.get("/cluster/effects")
+    def cluster_effects(idempotency_key: str | None = None):
+        return svc.remediation.effects(idempotency_key)
+
     @api.get("/history/{entity_id}")
     def history(entity_id: str):
         h = ctx.store.history(entity_id)
@@ -235,5 +370,10 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
 
     api.mount("/ui", StaticFiles(directory=UI_DIR, html=True), name="ui")
     return api
+
+
+def json_safe(obj):
+    import json as _json
+    return _json.loads(_json.dumps(obj, default=str))
 # run with: uvicorn chabagan.api.app:create_app --factory   (ROOT=%s)
 _ = ROOT

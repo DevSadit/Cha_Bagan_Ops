@@ -23,13 +23,15 @@ autonomy:
     retry_with_backoff: L3
     refresh: L3
     circuit_break_single_route: L3
+    fall_back: L2
     open_revert_pr: L1
     roll_back: L2
     quarantine: L2
-  kill_switch: false
+    escalate: L3              # handing over to a human is always allowed
+  kill_switch: false          # initial value; the UI/API switch is stored and survives restart
 
 tools:
-  read: [query_metrics, query_logs, get_trace, list_changes, get_revision]
+  read: [query_metrics, query_logs, get_trace, list_changes, get_revision, verify_recovery]
   propose: [propose_attribution, propose_plan, ask_operator]
   write: [open_revert_pr, apply_simulated_action]
 
@@ -43,4 +45,13 @@ budgets:
 
 approvals:
   timeout_minutes: 10
-  on_timeout: escalate
+  on_timeout: escalate        # never auto-approves
+  roles:                      # who may approve (and execute) each action kind
+    roll_back: [platform_engineer, sre]
+    open_revert_pr: [platform_engineer]
+    fall_back: [sre, platform_engineer, service_owner]
+    quarantine: [sre, platform_engineer]
+    default: [sre, platform_engineer]
+
+agent:
+  step_delay_seconds: 0.6     # pause between agent steps so a run can be watched (and stopped) live

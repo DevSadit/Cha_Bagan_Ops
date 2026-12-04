@@ -37,27 +37,27 @@ class _State:
 
 class Detected(_State):
     status = Status.DETECTED
-    allowed = frozenset({Status.ATTRIBUTING})
+    allowed = frozenset({Status.ATTRIBUTING, Status.ESCALATED})
 
 
 class Attributing(_State):
     status = Status.ATTRIBUTING
-    allowed = frozenset({Status.ATTRIBUTED, Status.NEEDS_REVIEW})
+    allowed = frozenset({Status.ATTRIBUTED, Status.NEEDS_REVIEW, Status.ESCALATED})
 
 
 class Attributed(_State):
     status = Status.ATTRIBUTED
-    allowed = frozenset({Status.PLANNING, Status.NEEDS_REVIEW})   # a human may send it back to review
+    allowed = frozenset({Status.PLANNING, Status.NEEDS_REVIEW, Status.ESCALATED})
 
 
 class NeedsReview(_State):
     status = Status.NEEDS_REVIEW
-    allowed = frozenset({Status.ATTRIBUTING})
+    allowed = frozenset({Status.ATTRIBUTING, Status.ESCALATED})
 
 
 class Planning(_State):
     status = Status.PLANNING
-    allowed = frozenset({Status.AWAITING_APPROVAL, Status.EXECUTING, Status.ESCALATED})
+    allowed = frozenset({Status.AWAITING_APPROVAL, Status.EXECUTING, Status.ESCALATED, Status.NEEDS_REVIEW})
 
 
 class AwaitingApproval(_State):

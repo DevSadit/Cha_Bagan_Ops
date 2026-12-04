@@ -107,3 +107,19 @@ def replay_detect(rows: Sequence[RequestObservation], metrics: list[MetricSeries
             break
         t += step
     return res
+
+
+def metric_detect(indicator, metrics: list[MetricSeries], cfg: SloConfig, objective: float,
+                  window_seconds: float) -> DetectionResult:
+    """Detection for metric-only datasets: the counters are evaluated when the replayed window closes."""
+    det = cfg.detection
+    allowed = 1 - objective
+    n, e = indicator.total, indicator.errors
+    burn = (e / n) / allowed if n >= det.min_requests_for_burn and n else None
+    triggers = []
+    if burn is not None and burn >= det.min_user_visible_burn:
+        triggers.append(f"user-visible burn {burn:.1f}x >= {det.min_user_visible_burn}x over the last {window_seconds:.0f} s "
+                        "(metric path)")
+    triggers += _health_triggers(metrics)
+    tick = Tick(int(window_seconds), int(n), int(e), int(n), burn, indicator.raw_error_rate, triggers)
+    return DetectionResult(bool(triggers), int(window_seconds) if triggers else None, triggers, [tick])

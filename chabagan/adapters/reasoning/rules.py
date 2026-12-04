@@ -39,6 +39,12 @@ def parse_proxy_message(message: str) -> dict[str, Any]:
 class RulesReasoning:
     name = "rules"
 
+    def interpret_trace(self, spans, evidence_ids):
+        owners = '; '.join(f'{s.id}: {s.span_kind} owned by {s.service}' for s in spans)
+        unknowns = ['A client/proxy error alone does not establish a callee application failure.']
+        return Narrative(owners or 'No spans available; ownership cannot be inferred.', unknowns,
+                         [s.id for s in spans]), ReasoningMeta('rules')
+
     def classify_logs(self, logs: list[LogLine]) -> tuple[list[LogClassification], ReasoningMeta]:
         t0 = time.perf_counter()
         out = []
@@ -111,7 +117,7 @@ class RulesReasoning:
             lines.append(f"Correlated with {c['object']} {c['field']} ({c['change_event']}), but the evidence is incomplete.")
         else:
             lines.append("No change event explains this mechanism; no cause is claimed.")
-        if facts.get("intent") in (None, "unclear"):
+        if facts.get("intent") in (None, "unclear") and c and (c.get("author") or c.get("commit_sha")):
             unknowns.append("whether the change was a mistake or a deliberate mitigation (ask the author)")
         if facts.get("upstream_health") == "unknown":
             unknowns.append(f"the health of {target or 'the upstream'} (no readiness or server-side signal)")
@@ -119,3 +125,23 @@ class RulesReasoning:
         if cited:
             lines.append("Evidence: " + ", ".join(cited) + ".")
         return Narrative(" ".join(lines), unknowns, cited), ReasoningMeta("rules")
+
+    def next_step(self, facts: dict[str, Any]) -> tuple[str, ReasoningMeta]:
+        """Deterministic agent step: propose the least invasive remaining ladder action of the code's plan;
+        once a proposed action is held for a human, ask the operator one specific question."""
+        plan = facts.get("plan") or []
+        proposed = set(facts.get("already_proposed") or [])
+        held = [a for a in plan if a["id"] in proposed and a.get("status") == "held"]
+        if held:
+            a = held[0]
+            return json.dumps({"action": "ask_operator", "ladder_level": a["ladder_level"],
+                               "question": f"Approve '{a['kind']}' on {a['target']}? {a.get('safety_summary', '')}"}), ReasoningMeta("rules")
+        for a in plan:
+            if a["id"] in proposed or a["kind"] == "escalate" or a.get("status") in ("refused", "rejected", "failed", "executed"):
+                continue
+            return json.dumps({"action": a["kind"], "ladder_level": a["ladder_level"], "target": a["target"],
+                               "field": a.get("field"), "to_value": a.get("to_value"),
+                               "evidence": list(facts.get("evidence") or [])[:4],
+                               "note": "least invasive remaining ladder level of the plan"}), ReasoningMeta("rules")
+        return json.dumps({"action": "ask_operator", "ladder_level": "escalate",
+                           "question": "No automatic step is left. Who owns the next decision?"}), ReasoningMeta("rules")

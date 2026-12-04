@@ -137,4 +137,47 @@ ul.clean { margin: 4px 0; padding-left: 18px; } ul.clean li { margin: 4px 0; }
 .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
 pre { white-space: pre-wrap; word-break: break-word; background: var(--bg); padding: 12px; border-radius: 8px; font-size: 12.5px; }
 .hide { display: none; }
+/* checkpoint 2: fix plan, safety checks, agent */
+.kill { font: inherit; font-size: 12.5px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--muted); cursor: pointer; }
+.kill.on { background: var(--red); border-color: var(--red); color: #fff; font-weight: 650; }
+.banner { border-radius: var(--radius); padding: 12px 18px; font-size: 14px; }
+.banner.red { background: var(--red-bg); color: var(--red); border: 1px solid #efc4c0; }
+.banner.amber { background: var(--amber-bg); color: var(--amber); border: 1px solid #f1d9a8; }
+.banner.green { background: var(--green-bg); color: var(--green); border: 1px solid #bfe0cb; }
+.banner b { color: inherit; }
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.toolbar select { width: auto; }
+.step { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-top: 10px; }
+.step.held { border-color: #f1d9a8; } .step.refused { border-color: #efc4c0; background: #fffafa; }
+.step.ready, .step.approved { border-color: #bfe0cb; } .step.executed { background: var(--green-bg); border-color: #bfe0cb; }
+.step.failed, .step.rejected { background: var(--bg); }
+.step .hd { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.step .lvl { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.step .ttl { font-weight: 650; font-size: 15.5px; }
+.pill { font-size: 12px; font-weight: 650; padding: 2px 9px; border-radius: 99px; white-space: nowrap; }
+.pill.ready, .pill.approved, .pill.executed { background: var(--green-bg); color: var(--green); }
+.pill.held { background: var(--amber-bg); color: var(--amber); }
+.pill.refused, .pill.failed, .pill.rejected { background: var(--red-bg); color: var(--red); }
+.tags { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+.tag { font-size: 12px; padding: 1px 8px; border-radius: 6px; background: var(--bg); color: var(--muted); }
+.why { font-size: 13.5px; margin-top: 6px; }
+.guards { list-style: none; padding: 0; margin: 8px 0 0; font-size: 13px; }
+.guards li { padding: 3px 0; display: flex; gap: 8px; }
+.guards .g { width: 18px; text-align: center; flex: none; }
+.guards .pass { color: var(--green); } .guards .hold { color: var(--amber); } .guards .refuse { color: var(--red); } .guards .na { color: #b9c0ba; }
+.inline-form { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.inline-form input { min-width: 180px; flex: 1; }
+.btn.small { padding: 5px 11px; font-size: 13px; }
+.nums { display: flex; gap: 20px; flex-wrap: wrap; margin: 8px 0; }
+.nums div { font-size: 13px; color: var(--muted); } .nums b { display: block; font-size: 20px; color: var(--text); }
+.traj { list-style: none; padding: 0; margin: 8px 0 0; }
+.traj li { display: grid; grid-template-columns: 34px 1fr; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--bg); font-size: 13.5px; }
+.traj li.new { animation: pop .5s ease; }
+@keyframes pop { from { background: var(--green-bg); } to { background: transparent; } }
+.traj .n { color: var(--muted); font-family: var(--mono); }
+.gr { display: inline-block; font-size: 11.5px; padding: 0 7px; border-radius: 6px; margin: 2px 4px 0 0; font-family: var(--mono); }
+.gr.pass { background: var(--green-bg); color: var(--green); } .gr.reject { background: var(--red-bg); color: var(--red); }
+.gr.flag { background: var(--amber-bg); color: var(--amber); }
+.err-box { background: var(--red-bg); color: var(--red); border-radius: 8px; padding: 8px 12px; font-size: 13px; margin-top: 8px; }
+.err-box code { color: var(--red); font-weight: 700; }
 @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } .answers { grid-template-columns: 1fr; } }

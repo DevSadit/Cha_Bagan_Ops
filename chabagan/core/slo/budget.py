@@ -32,5 +32,8 @@ def budget_usage(slo: ServiceSlo, errors: int, total: int, observed_seconds: flo
 
 def remaining_fraction(slo: ServiceSlo, ledger: list[tuple[int, int, float]]) -> tuple[float, float]:
     """ledger rows: (errors, total, observed_seconds) per incident. Returns (consumed, remaining)."""
-    consumed = sum(budget_usage(slo, e, t, s).consumed_fraction for e, t, s in ledger)
+    errors = sum(e for e, _, _ in ledger)
+    total = sum(t for _, t, _ in ledger)
+    seconds = sum(s for _, _, s in ledger)
+    consumed = budget_usage(slo, errors, total, seconds).consumed_fraction
     return consumed, 1.0 - consumed
