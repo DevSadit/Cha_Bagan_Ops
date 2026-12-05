@@ -3,19 +3,21 @@ domain errors to the statement's error body {"error","message","detail"}."""
 from __future__ import annotations
 
 import os
+import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from ..bootstrap import ROOT, App, build
 from ..core.agent import trajectory
-from ..core.commands import DomainError, Invalid, NotFound
+from ..core.commands import Conflict, DomainError, Invalid, NotFound
 from ..core.config import ConfigError
 from ..core.events import event as ev
 
@@ -105,17 +107,35 @@ class ObjectivePatch(BaseModel):
     role: str = "platform_engineer"
 
 
+class Review(Rationale):
+    label: Literal['correct', 'incorrect', 'insufficient']
+
+
+class LiveCapture(Actor):
+    service: str = 'payments-api'
+    history_hours: float = Field(default=72, ge=1, le=72)
+    changes: list[dict] = Field(default_factory=list, max_length=100)
+
+
 def create_app(app_ctx: App | None = None) -> FastAPI:
     ctx = app_ctx or build()
     svc = ctx.service
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        ctx.runner.start_sweeper()          # approval timeouts escalate, never auto-approve
+        from ..worker.service import Worker
+        worker = Worker(ctx)
+        thread = None
+        if os.environ.get('WORKER_MODE', 'embedded') == 'embedded':
+            thread = threading.Thread(target=worker.run, name='embedded-worker', daemon=True)
+            thread.start()
         yield
+        worker.stop.set()
+        if thread:
+            thread.join(timeout=1)
 
-    api = FastAPI(title="CHA-BAGAN OPS AI", version="0.2.0-cp2", lifespan=lifespan,
+    api = FastAPI(title="CHA-BAGAN OPS AI", version="0.3.0", lifespan=lifespan,
                   description="Agentic incident commander for the Kolapata Pay service mesh "
-                              "(Checkpoint 2: observe, attribute, decide, remediate, verify - bounded agent under guardrails)")
+                              "(observe, attribute, decide, remediate, verify - durable worker and bounded agent under guardrails)")
     api.state.ctx = ctx
     instance = os.environ.get("INSTANCE_ID", "api-1")
 
@@ -136,6 +156,19 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     async def _cfg(_: Request, exc: ConfigError):
         return err(422, "INVALID_CONFIG", str(exc), "fix config/slo.yaml; the previous configuration stays active")
 
+    @api.middleware('http')
+    async def measure_http(request: Request, call_next):
+        started, ok = time.perf_counter(), False
+        try:
+            response = await call_next(request)
+            ok = response.status_code < 500
+            response.headers['X-Instance'] = instance
+            return response
+        finally:
+            route = request.scope.get('route')
+            ctx.observability.record('http.' + request.method + ' ' + getattr(route, 'path', 'unmatched'),
+                                     (time.perf_counter()-started)*1000, ok)
+
     # ------------------------------------------------------------------ health
     @api.get("/health")
     def health():
@@ -147,12 +180,35 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
                 "mode": "degraded: monitored service down, platform status and history still served" if monitored.get("state") == "down"
                         else "normal"}
 
+    @api.get('/metrics', response_class=PlainTextResponse)
+    def metrics():
+        q = ctx.jobs.status()
+        p = ctx.observability.summary()
+        return '\n'.join([f'chabagan_queue_depth {q["depth"]}', f'chabagan_worker_alive {int(q["worker_alive"])}',
+                          f'chabagan_queue_oldest_seconds {q["oldest_age_seconds"]}',
+                          f'chabagan_http_requests_window {p["requests"]}',
+                          f'chabagan_http_success_ratio {p["success_ratio"] if p["success_ratio"] is not None else "NaN"}',
+                          f'chabagan_http_p95_ms {p["p95_ms"] if p["p95_ms"] is not None else "NaN"}']) + '\n'
+
+    @api.post('/operations/acknowledge-controller')
+    def acknowledge_controller(body: Rationale):
+        svc._check_actor(body.actor, body.role)
+        if body.role != 'platform_engineer':
+            raise svc.Forbidden('A platform engineer must resolve controller ownership')
+        keys = [e['idempotency_key'] for e in svc.remediation.effects() if (e.get('result') or {}).get('reverted_by')]
+        ctx.store.commit(None,[ev('alert_changed','controller-review',body.actor,body.role,svc.audit_clock.now(),body.rationale,data={'effects':keys})])
+        ctx.store.set_setting('acknowledged_controller_effects', keys)
+        return {'acknowledged':keys}
+
     @api.get("/ready")
     def ready():
         store_ok = ctx.store.ping()
         deps = {"store": "up" if store_ok else "down",
                 "reasoning": ctx.breaker.status() if ctx.breaker else {"name": "rules", "state": "n/a"}}
-        mode = "ready" if store_ok else "degraded: read-only (state store unreachable; remediation refused)"
+        worker_ok = ctx.jobs.status()['worker_alive'] if store_ok else False
+        deps['worker'] = 'up' if worker_ok else 'down; queued work waits for a worker'
+        deps['telemetry'] = 'configured' if os.environ.get('OTEL_EXPORTER_OTLP_ENDPOINT') else 'local measurements only'
+        mode = ('ready' if worker_ok else 'degraded: worker unavailable; API remains readable') if store_ok else "degraded: read-only (state store unreachable; remediation refused)"
         return JSONResponse({"status": mode, "instance": instance, "dependencies": deps, "adapters": ctx.adapters},
                             status_code=200 if store_ok else 503)
 
@@ -179,6 +235,13 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
                                                            "emergency_pattern": c.emergency_pattern},
                 "budgets": svc.budget_overview()}
 
+    @api.get('/slo/export', response_class=PlainTextResponse)
+    def export_slo():
+        import yaml
+        from ..core.slo.export import prometheus_rules
+        return PlainTextResponse(yaml.safe_dump(prometheus_rules(ctx.config.slo()),sort_keys=False),media_type='application/yaml',
+                                 headers={'Content-Disposition':'attachment; filename=slo-rules.yaml'})
+
     @api.post("/slo/reload")
     def reload_slo():
         ctx.config.reload()
@@ -196,6 +259,36 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
             raise Invalid(str(exc), "field: objective")
         updated = svc.recompute_all(body.actor, body.role)
         return {"objective": body.objective, "recomputed": len(updated)}
+
+    from ..adapters.live_queries import LiveQueries
+    live_queries = LiveQueries(ctx.store)
+
+    @api.post('/live/capture', status_code=201)
+    def live_capture(body: LiveCapture):
+        from datetime import datetime, timedelta, timezone
+        svc._check_actor(body.actor, body.role)
+        if body.service not in ctx.config.slo().services:
+            raise Invalid('Configure an SLO for this service before capture')
+        end = datetime.now(timezone.utc)
+        try:
+            captured = live_queries.capture(body.service, end-timedelta(hours=body.history_hours), end, body.changes)
+        except (ValueError, KeyError, TypeError) as exc:
+            raise Invalid(str(exc), 'Check backend URLs, collector health, metric labels and time range') from exc
+        job = ctx.jobs.enqueue('replay',captured['dataset_id'],{'dataset_id':captured['dataset_id'],'actor':body.actor,'role':body.role})
+        return captured | {'job':job}
+
+    @api.get('/telemetry/health')
+    def telemetry_health():
+        return {'backends':{k:v.status() for k,v in live_queries.breakers.items()},
+                'limits':{'max_seconds':15,'max_response_bytes':16000000,'max_series':200,'max_logs':200,'max_traces':5},
+                'collector':os.environ.get('OTEL_EXPORTER_OTLP_ENDPOINT') or 'export disabled'}
+
+    @api.get('/sagas/{key}')
+    def saga(key: str):
+        result = svc.remediation.saga(key)
+        if result is None:
+            raise NotFound('No Git Saga for this action key')
+        return result
 
     # ------------------------------------------------------------------ fixtures / replay
     @api.get("/scenarios")
@@ -222,6 +315,78 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     def load_and_replay(body: ReplayRequest):
         d = svc.load_fixture(body.scenario.upper(), body.reading)
         return svc.replay(d.id, body.actor, body.role)
+
+    # Durable asynchronous routes used by the operator screen. Synchronous routes remain for scripts.
+    @api.post('/jobs/replay', status_code=202)
+    def queue_replay(body: ReplayRequest):
+        scenario = body.scenario.upper()
+        if scenario not in {s['id'] for s in svc.scenarios()}:
+            raise NotFound(f'Unknown scenario {scenario}')
+        dataset_id = ctx.store.next_id('DS')
+        return ctx.jobs.enqueue('scenario_replay', dataset_id,
+                                {'dataset_id':dataset_id, **body.model_dump(), 'scenario':scenario})
+
+    @api.post('/datasets/{dataset_id}/jobs/replay', status_code=202)
+    def queue_dataset_replay(dataset_id: str, body: Actor):
+        svc._dataset(dataset_id)
+        return ctx.jobs.enqueue('replay', dataset_id, {'dataset_id': dataset_id, **body.model_dump()})
+
+    @api.get('/jobs/{jid}')
+    def job_status(jid: str):
+        job = ctx.jobs.get(jid)
+        if not job:
+            raise NotFound(f'job {jid} not found')
+        return job
+
+    @api.get('/operations')
+    def operations():
+        state = ctx.jobs.status()
+        effects = svc.remediation.effects()
+        return state | {'telemetry_outbox':ctx.telemetry_outbox.status(), 'performance': ctx.observability.summary(),
+                        'alerts': ctx.observability.alerts(ctx.jobs, [ctx.store.get_incident(i['id']) for i in ctx.store.list_incidents()], effects),
+                        'adapters': ctx.adapters}
+
+    @api.post('/incidents/{iid}/jobs/actions', status_code=202)
+    def queue_action(iid: str, body: ExecuteRequest):
+        svc.incident(iid)
+        if not body.idempotency_key:
+            raise Invalid('idempotency_key is required', 'field: idempotency_key')
+        payload = {'iid': iid, **body.model_dump()}
+        try:
+            return ctx.jobs.enqueue('action', iid, payload, key='action:' + body.idempotency_key + ':' + ctx.store.next_id('ACTIONJOB'))
+        except ValueError as exc:
+            raise Invalid(str(exc))
+
+    @api.post('/incidents/{iid}/jobs/agent', status_code=202)
+    def queue_agent(iid: str, body: AgentRun):
+        inc = svc.incident(iid)
+        if inc.get('analysis_pending'):
+            raise Conflict('Wait for the initial investigation to finish', code='ANALYSIS_IN_PROGRESS')
+        existing = ctx.jobs.latest(iid, 'agent')
+        if existing and existing['state'] in ('queued', 'running'):
+            return existing
+        return ctx.jobs.enqueue('agent', iid, {'iid': iid, 'adapter': body.adapter},
+                                key='agent:' + iid + ':' + ctx.store.next_id('RUNJOB'))
+
+    @api.get('/learning/calibration')
+    def calibration():
+        from ..core.learning import calibration
+        return calibration(ctx.store)
+
+    @api.post('/incidents/{iid}/learning')
+    def learn(iid: str, body: Review):
+        from ..core.learning import record
+        return record(svc, iid, body.label, body.rationale, body.actor, body.role)
+
+    @api.get('/incidents/{iid}/postmortem')
+    def postmortem(iid: str):
+        from ..core.learning import postmortem
+        return postmortem(svc.incident(iid))
+
+    @api.get('/incidents/{iid}/event-projection')
+    def event_projection(iid: str):
+        svc.incident(iid)
+        return {'incident': ctx.store.replay_projection(iid), 'source': 'ordered event checkpoints only'}
 
     # ------------------------------------------------------------------ incidents
     @api.get("/incidents")
@@ -318,7 +483,11 @@ def create_app(app_ctx: App | None = None) -> FastAPI:
     @api.get("/incidents/{iid}/trajectory")
     def get_trajectory(iid: str):
         svc.incident(iid)
-        return {"incident_id": iid, "running": ctx.runner.status(iid), "runs": trajectory(ctx.store.history(iid))}
+        running = ctx.runner.status(iid)
+        job = ctx.jobs.latest(iid, 'agent')
+        if job and job['state'] in ('queued', 'running'):
+            running = {'state': 'running', 'adapter': job['payload']['adapter'], 'job_id': job['id']}
+        return {"incident_id": iid, "running": running, "runs": trajectory(ctx.store.history(iid))}
 
     @api.get("/cluster/effects")
     def cluster_effects(idempotency_key: str | None = None):

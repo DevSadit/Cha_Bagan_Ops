@@ -78,6 +78,13 @@ class SimulatedCluster:
             row = c.execute("SELECT value FROM cluster_live WHERE target=? AND field=?", (target, field)).fetchone()
             before = row["value"] if row else action.get("from_value")
             after = action.get("to_value")
+            if action.get('enforce_expected_value'):
+                if str(before) != str(action.get('from_value')):
+                    raise ValueError('Field-level revert conflict: approved baseline changed before sync')
+                for related in action.get('related_changes') or []:
+                    current = c.execute('SELECT value FROM cluster_live WHERE target=? AND field=?', (target,related['field'])).fetchone()
+                    if current and str(current['value']) != str(related.get('current_value')):
+                        raise ValueError('Related field changed before sync: '+related['field'])
             if dry_run:
                 return {"dry_run": True, "target": action["target"], "field": field, "before": before, "would_set": after,
                         "related_changes": action.get('related_changes', []), "simulated": True}

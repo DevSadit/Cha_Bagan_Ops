@@ -6,12 +6,14 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+import time
+import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any, Iterator
 
-from ..core.model import ChangeEvent, Dataset, LogLine, MetricSeries, RequestObservation, ServiceInfo, TraceSpan, Window
+from ..core.model import ChangeEvent, CounterSeries, Dataset, LogLine, MetricSeries, RequestObservation, ServiceInfo, TraceSpan, Window
 from ..core.ports import FixtureBundle, IdempotencyConflict
 from ..core.timeutil import parse_ts, to_iso
 
@@ -54,6 +56,8 @@ CREATE TABLE IF NOT EXISTS budget_ledger (incident_id TEXT PRIMARY KEY, service 
 CREATE INDEX IF NOT EXISTS requests_ds ON requests(dataset_id, offset_s);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT, updated_at TEXT);
 CREATE TABLE IF NOT EXISTS action_reservations (key TEXT PRIMARY KEY, reserved_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS metric_samples (dataset_id TEXT, id TEXT, name TEXT, labels_json TEXT, start TEXT,
+  step INTEGER, values_json TEXT, kind TEXT, PRIMARY KEY(dataset_id,id));
 """
 
 
@@ -71,13 +75,23 @@ class SqliteStore:
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         with self._conn() as c:
+            deadline = time.monotonic() + 10
+            while True:
+                try:
+                    c.execute('PRAGMA journal_mode=WAL')
+                    break
+                except sqlite3.OperationalError as exc:
+                    if 'locked' not in str(exc) or time.monotonic() >= deadline:
+                        raise
+                    time.sleep(.05)
             c.executescript(SCHEMA)
+            from .jobs import SCHEMA as JOB_SCHEMA
+            c.executescript(JOB_SCHEMA)
 
     @contextmanager
     def _conn(self) -> Iterator[sqlite3.Connection]:
         conn = sqlite3.connect(self.path, timeout=30)
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA busy_timeout=30000")
         try:
             yield conn
@@ -118,6 +132,8 @@ class SqliteStore:
                             int(r.is_canary), int(r.mesh_rejected), r.latency_ms) for r in b.requests])
             c.executemany("INSERT INTO metrics VALUES (?,?,?,?,?,?,?)",
                           [(did, m.id, m.name, _j(m.labels), to_iso(m.window_start), to_iso(m.window_end), m.value) for m in b.metrics])
+            c.executemany('INSERT INTO metric_samples VALUES(?,?,?,?,?,?,?,?)',
+                          [(did, m.id, m.name, _j(m.labels), to_iso(m.start), m.step_seconds, _j(m.values), m.kind) for m in b.counters])
             c.executemany("INSERT INTO logs VALUES (?,?,?,?,?,?,?,?)",
                           [(did, lg.id, to_iso(lg.timestamp), lg.service, lg.level, lg.message, lg.trace_id, _j(lg.extra)) for lg in b.logs])
             c.executemany("INSERT INTO spans VALUES (?,?,?,?,?,?,?,?,?)",
@@ -191,17 +207,35 @@ class SqliteStore:
                                updated_at=excluded.updated_at, data_json=excluded.data_json""",
                           (incident["id"], incident["dataset_id"], incident["scenario"], incident["service"], incident["status"],
                            incident.get("severity"), incident.get("created_at") or now, now, _j(incident)))
-            for e in events:
-                n = c.execute("SELECT COUNT(*) FROM events").fetchone()[0] + 1
+            recorded = list(events)
+            if incident is not None:
+                recorded.append({'entity_id': incident['id'], 'event_type': 'projection_checkpoint',
+                                 'actor': 'platform', 'role': 'platform', 'timestamp': now,
+                                 'note': 'Committed state for deterministic event replay',
+                                 'data': {'incident': incident, 'ledger': ledger, 'records': records}})
+                c.execute('INSERT INTO notifications VALUES(?,?,?,?,NULL)',
+                          ('NTF-' + uuid.uuid4().hex, incident['id'], _j({'status': incident['status'],
+                           'summary': incident.get('summary')}), time.time()))
+            for e in recorded:
                 c.execute("INSERT INTO events(id, entity_id, event_type, actor, role, timestamp, note, before_json, after_json, data_json)"
                           " VALUES (?,?,?,?,?,?,?,?,?,?)",
-                          (f"EVT-{n:06d}", e["entity_id"], e["event_type"], e["actor"], e["role"], e["timestamp"], e["note"],
+                          ('EVT-' + uuid.uuid4().hex, e["entity_id"], e["event_type"], e["actor"], e["role"], e["timestamp"], e["note"],
                            _j(e.get("before")), _j(e.get("after")), _j(e.get("data"))))
             if ledger:
                 c.execute("INSERT INTO budget_ledger VALUES (?,?,?,?,?,?) ON CONFLICT(incident_id) DO UPDATE SET "
                           "errors=excluded.errors, total=excluded.total, observed_seconds=excluded.observed_seconds",
                           (ledger["incident_id"], ledger["service"], ledger["errors"], ledger["total"],
                            ledger["observed_seconds"], now))
+
+    def replay_projection(self, incident_id: str) -> dict | None:
+        """Rebuild state exclusively from the append-only event stream, without trusting its projection."""
+        with self._conn() as conn:
+            rows = conn.execute("SELECT data_json FROM events WHERE entity_id=? AND event_type='projection_checkpoint' ORDER BY seq",
+                                (incident_id,)).fetchall()
+        state = None
+        for row in rows:
+            state = _u(row['data_json'])['incident']
+        return state
 
     def get_incident(self, incident_id: str) -> dict | None:
         with self._conn() as c:
@@ -236,7 +270,7 @@ class SqliteStore:
                              "OR json_extract(data_json, '$.plan_id')=? ORDER BY seq", (entity_id, entity_id, entity_id)).fetchall()
         return [{"id": r["id"], "seq": r["seq"], "entity_id": r["entity_id"], "event_type": r["event_type"], "actor": r["actor"],
                  "role": r["role"], "timestamp": r["timestamp"], "note": r["note"], "before": _u(r["before_json"]),
-                 "after": _u(r["after_json"]), "data": _u(r["data_json"])} for r in rows]
+                 "after": _u(r["after_json"]), "data": _u(r["data_json"]) if r["event_type"] != "projection_checkpoint" else {"source": "GET /incidents/{id}/event-projection"}} for r in rows]
 
     def all_events(self, limit: int = 200) -> list[dict]:
         with self._conn() as c:
@@ -337,6 +371,12 @@ class StoreTelemetry:
             rows = c.execute("SELECT * FROM requests WHERE dataset_id=? ORDER BY offset_s, id", (dataset_id,)).fetchall()
         return [RequestObservation(r["id"], parse_ts(r["ts"]), r["offset_s"], r["route"], r["service"], r["outcome"],
                                    r["attempt"], bool(r["is_canary"]), bool(r["mesh_rejected"]), r["latency_ms"]) for r in rows]
+
+    def counters(self, dataset_id: str) -> list[CounterSeries]:
+        with self.store._conn() as conn:
+            rows = conn.execute('SELECT * FROM metric_samples WHERE dataset_id=? ORDER BY id', (dataset_id,)).fetchall()
+        return [CounterSeries(r['id'], r['name'], _u(r['labels_json']), parse_ts(r['start']), r['step'],
+                              _u(r['values_json']), r['kind']) for r in rows]
 
     def series(self, dataset_id: str, name: str | None = None) -> list[MetricSeries]:
         with self.store._conn() as c:

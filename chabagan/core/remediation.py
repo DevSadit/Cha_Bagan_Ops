@@ -167,7 +167,7 @@ def _controller_for(change: dict | None, controllers: list[dict]) -> dict | None
 
 def _change_ref(c: dict) -> dict:
     return {k: c.get(k) for k in ("change_id", "change_event", "commit_sha", "author", "committed_at", "message",
-                                   "is_emergency", "source", "repository", "path", "object", "field")}
+                                   "is_emergency", "source", "repository", "path", "object", "field", "merged_by", "signed")}
 
 
 def build_plan(*, plan_id: str, incident: dict, created_at: str, metrics: list[MetricSeries],

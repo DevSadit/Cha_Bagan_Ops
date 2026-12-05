@@ -33,7 +33,10 @@ class AgentRunner:
     def start(self, iid: str, adapter: str = "configured", background: bool = True) -> dict:
         if adapter not in self.factories:
             raise ValueError(f"unknown reasoning adapter {adapter!r}; use one of {', '.join(self.factories)}")
-        self.svc.incident(iid)                          # 404 for unknown incidents
+        inc = self.svc.incident(iid)                    # 404 for unknown incidents
+        if inc.get('analysis_pending'):
+            raise self.svc.Conflict("The initial investigation is still running. Wait before starting the agent.",
+                                    code="ANALYSIS_IN_PROGRESS")
         with self._lock:
             if iid in self._runs and self._runs[iid]["state"] == "running":
                 return {k: v for k, v in self._runs[iid].items() if k not in ("thread", "stop")} | {"already_running": True}
@@ -43,7 +46,9 @@ class AgentRunner:
                     "started_at": time.time()}
             self._runs[iid] = info
         reasoning = self.factories[adapter]()
-        loop = AgentLoop(self.svc, reasoning, run_id, should_stop=stop.is_set,
+        self.svc.store.set_setting(f'agent_stop:{iid}', False)
+        loop = AgentLoop(self.svc, reasoning, run_id,
+                         should_stop=lambda: stop.is_set() or self.svc.store.get_setting(f'agent_stop:{iid}', False),
                          sleep=(lambda s: stop.wait(s)) if background else (lambda s: None))
 
         def work() -> None:
@@ -63,6 +68,7 @@ class AgentRunner:
         return {k: v for k, v in info.items() if k not in ("thread", "stop")}
 
     def take_over(self, iid: str) -> bool:
+        self.svc.store.set_setting(f'agent_stop:{iid}', True)
         with self._lock:
             r = self._runs.get(iid)
             if not r or r["state"] != "running":

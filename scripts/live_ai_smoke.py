@@ -18,7 +18,7 @@ def main():
     args = parser.parse_args()
     os.environ['REASONING_ADAPTER'] = 'llm'
     os.environ['AGENT_STEP_DELAY_SECONDS'] = '0'
-    target = ROOT / 'tmp' / 'live-ai' / uuid.uuid4().hex[:10]
+    target = ROOT / 'data' / 'live-ai' / uuid.uuid4().hex[:10]
     target.mkdir(parents=True)
     app = build(db_path=str(target / 'smoke.db'))
     svc = app.service

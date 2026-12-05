@@ -6,20 +6,21 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
-from typing import Any
+from typing import Any, Callable
 
 from .attribution import AttributionInput, AttributionResult, attribute
 from .blast import BlastRadius, Severity, assess_severity, compute_blast_radius
 from .config import SloConfig
 from .detection import DetectionResult, RowWindow, metric_detect, replay_detect
 from .guardrails import InjectionFlag, scan_text
-from .model import ChangeEvent, Dataset, LogLine, MetricSeries, RequestObservation, TraceSpan
-from .ports import (ChangeEventQuery, IntentJudgement, LogClassification, LogQuery, MetricsQuery, Narrative, Reasoning,
+from .model import ChangeEvent, CounterSeries, Dataset, LogLine, MetricSeries, RequestObservation, TraceSpan
+from .ports import (Observer, ChangeEventQuery, IntentJudgement, LogClassification, LogQuery, MetricsQuery, Narrative, Reasoning,
                     ReasoningMeta, RequestQuery, TraceQuery)
 from .slo.budget import BudgetUsage, budget_usage
 from .slo.burn import BurnResult, evaluate_ladder
 from .slo.exclusions import build_rules
 from .slo.indicator import Indicator, indicator_from_metrics, indicator_from_requests
+from .slo.timeseries import evaluate_history
 
 
 class ChainStopped(Exception):
@@ -36,6 +37,7 @@ class Telemetry:                       # Collect ->
     logs: list[LogLine]
     spans: list[TraceSpan]
     changes: list[ChangeEvent]
+    counters: list[CounterSeries] = field(default_factory=list)
 
 
 @dataclass
@@ -48,6 +50,7 @@ class Observation:                     # Observe ->
     detection: DetectionResult | None
     onset_offset: int | None
     paths_agree: bool | None
+    history: dict | None = None
 
 
 @dataclass
@@ -93,6 +96,7 @@ class Analysis:
     assessment: Assessment | None = None
     stages: list[StageRecord] = field(default_factory=list)
     stopped: ChainStopped | None = None
+    observer: Observer | None = None
 
 
 @dataclass
@@ -103,6 +107,7 @@ class Ports:
     traces: TraceQuery
     changes: ChangeEventQuery
     reasoning: Reasoning
+    observer: Observer | None = None
 
 
 # ------------------------------------------------------------------ stages
@@ -110,7 +115,8 @@ class Ports:
 def collect(ports: Ports, dataset: Dataset) -> Telemetry:
     did = dataset.id
     return Telemetry(dataset, ports.requests.requests(did), ports.metrics.series(did), ports.logs.logs(did),
-                     ports.traces.spans(did), ports.changes.changes(did))
+                     ports.traces.spans(did), ports.changes.changes(did),
+                     ports.metrics.counters(did) if hasattr(ports.metrics, 'counters') else [])
 
 
 def scope_edge(tel: Telemetry, service: str) -> Telemetry:
@@ -159,7 +165,20 @@ def observe(tel: Telemetry, cfg: SloConfig, detect: bool, service: str | None = 
         burn = evaluate_ladder(lambda s: (ind.errors * min(s, observed) / observed, ind.total * min(s, observed) / observed),
                                observed, slo.objective, cfg)
         detection = metric_detect(ind, detection_metrics, cfg, slo.objective, observed) if detect else None
-        return Observation(service, ind, ind_m, burn, budget_usage(slo, ind.errors, ind.total, observed), detection, None, None)
+        historical = evaluate_history(tel.counters, service, cfg, not tel.dataset.context.get("live_capture"))
+        if historical:
+            burn = historical.burn
+            if detection:
+                extra = [f"latency SLI below target on {r['route']}" for r in historical.details['latency_slis'] if r['firing']]
+                extra += [f"merchant {r['merchant']} SLO failing" for r in historical.details['merchant_slis'] if r['firing']]
+                if historical.details['no_data']:
+                    extra.append('telemetry scrape gap: current SLO is unavailable')
+                if extra:
+                    detection.detected = True
+                    detection.detected_at_offset = detection.detected_at_offset or int(observed)
+                    detection.reasons.extend(extra)
+        return Observation(service, ind, ind_m, burn, budget_usage(slo, ind.errors, ind.total, observed), detection, None, None,
+                           historical.details if historical else None)
     ind = indicator_from_requests(rows, rules)
     win = RowWindow(rows, rules)
     burn = evaluate_ladder(lambda s: win.stats(max(0.0, observed - s), observed + 1), observed, slo.objective, cfg)
@@ -178,7 +197,7 @@ def correlate(tel: Telemetry, reasoning: Reasoning) -> Correlation:
         + [scan_text("span", s.id, " ".join(str(v) for v in s.attributes.values())) for s in tel.spans]) if f]
     classes, meta = reasoning.classify_logs(tel.logs)
     span_traces = {s.trace_id for s in tel.spans}
-    joins, gaps = [], []
+    joins, gaps = [], list(tel.dataset.context.get("query_gaps", []))
     for lg in tel.logs:
         if not lg.trace_id:
             gaps.append(f"{lg.id}: log line carries no trace_id; cannot be joined to a span")
@@ -187,6 +206,10 @@ def correlate(tel: Telemetry, reasoning: Reasoning) -> Correlation:
                           "spans": [s.id for s in tel.spans if s.trace_id == lg.trace_id]})
         else:
             gaps.append(f"{lg.id}: trace {lg.trace_id} has no stored span (sampled out or not exported)")
+    ids = {s.span_id for s in tel.spans}
+    for span in tel.spans:
+        if span.parent_span_id and span.parent_span_id not in ids:
+            gaps.append(f'{span.id}: parent span {span.parent_span_id} absent; partial trace, sampling or split collector routing')
     return Correlation(classes, meta, injections, joins, gaps)
 
 
@@ -198,14 +221,17 @@ def run_attribution(tel: Telemetry, obs: Observation, cor: Correlation, cfg: Slo
                            tel.dataset.context, measured_at, onset, obs.indicator.errors, excluded, tel.dataset.reading)
     res = attribute(inp)
     intent = intent_meta = None
+    change, intent_facts = None, {}
+    combined = getattr(reasoning, 'supports_combined_explanation', False)
     if res.cause and res.cause.get("source") in ("git", "gitops", "k8s_audit", "feature_flag"):
         change = next((c for c in tel.changes if c.id == res.cause["change_id"]), None)
         if change:
-            facts = {"decision_time": tel.dataset.context.get("decision_time") or tel.dataset.window.end.isoformat(),
+            intent_facts = {"decision_time": tel.dataset.context.get("decision_time") or tel.dataset.window.end.isoformat(),
                      "onset": onset.isoformat() if onset else None, "failure_mode": res.failure_mode,
                      "emergency_pattern": cfg.emergency_pattern, "upstream_health": res.upstream_health.get("verdict"),
                      "human_principals": tel.dataset.context.get("human_principals", [])}
-            intent, intent_meta = reasoning.judge_intent(change, facts)
+            if not combined:
+                intent, intent_meta = reasoning.judge_intent(change, intent_facts)
     evidence_ids = {m.id for m in tel.metrics} | {lg.id for lg in tel.logs} | {s.id for s in tel.spans} | {c.id for c in tel.changes}
     facts = {
         "status": res.status, "statement": res.statement, "failure_mode": res.failure_mode,
@@ -216,6 +242,11 @@ def run_attribution(tel: Telemetry, obs: Observation, cor: Correlation, cfg: Slo
         "upstream_health": res.upstream_health.get("verdict"),
         "intent": intent.reading if intent else None,
     }
+    if combined:
+        intent, trace, narrative, meta = reasoning.explain(change, facts | intent_facts, tel.spans, evidence_ids)
+        # One request serves three semantic tasks. Attribute all usage to the narrative to avoid triple charging.
+        shared = replace(meta, tokens=0, duration_ms=0)
+        return Attribution(res, intent, shared if intent else None, narrative, meta, trace, shared)
     trace, tmeta = reasoning.interpret_trace(tel.spans, {s.id for s in tel.spans})
     facts['trace_interpretation'] = trace.text
     facts['trace_unknowns'] = trace.unknowns
@@ -229,7 +260,20 @@ def assess(tel: Telemetry, obs: Observation, att: Attribution | None, cfg: SloCo
     rows = [r for r in tel.requests if r.service == obs.service]
     blast = compute_blast_radius(rows, rules, obs.indicator, tel.metrics, tel.dataset.services, attr,
                                  cfg.slo_for(obs.service).measured_at)
-    return Assessment(blast, assess_severity(obs.burn, blast, attr, cfg))
+    severity = assess_severity(obs.burn, blast, attr, cfg)
+    merchants = [r for r in (obs.history or {}).get('merchant_slis', []) if r['firing']]
+    if merchants and not obs.burn.pages(cfg.page_actions):
+        blast.scope = 'merchants'
+        blast.notes.append('Merchant objectives breached: '+', '.join(r['merchant'] for r in merchants))
+        severity = Severity('SEV-2', 'Measured merchant impact despite a passing global availability window.', severity.threshold)
+    latency = [r for r in (obs.history or {}).get('latency_slis', []) if r['firing']]
+    if latency and not obs.burn.pages(cfg.page_actions):
+        blast.scope = 'routes'
+        blast.routes = [{'route': r['route'], 'user_visible_errors': 0, 'user_visible_total': r['total'], 'error_rate': 0,
+                         'latency_sli': r['sli'], 'latency_threshold_ms': r['threshold_ms']} for r in latency]
+        blast.notes.append('Latency degradation is scoped to measured routes; availability is evaluated separately.')
+        severity = Severity('SEV-2', 'Latency objective breached on the measured routes; availability does not page.', severity.threshold)
+    return Assessment(blast, severity)
 
 
 def _timed(analysis: Analysis, stage: str, fn, *args: Any):
@@ -243,19 +287,29 @@ def _timed(analysis: Analysis, stage: str, fn, *args: Any):
     except Exception as exc:  # a stage failure ends the chain with a recorded reason
         analysis.stages.append(StageRecord(stage, False, int((time.perf_counter() - t0) * 1000), repr(exc)))
         raise ChainStopped(stage, f"stage failed: {exc!r}") from exc
+    finally:
+        if analysis.observer:
+            analysis.observer.record('stage.'+stage, (time.perf_counter()-t0)*1000,
+                                     bool(analysis.stages and analysis.stages[-1].stage == stage and analysis.stages[-1].ok))
 
 
-def run_chain(ports: Ports, dataset: Dataset, cfg: SloConfig, detect: bool = True, service: str | None = None) -> Analysis:
+def run_chain(ports: Ports, dataset: Dataset, cfg: SloConfig, detect: bool = True, service: str | None = None,
+              on_detected: Callable[[Analysis], None] | None = None) -> Analysis:
+    started = time.perf_counter()
     tel = collect(ports, dataset)
+    if ports.observer:
+        ports.observer.record('stage.collect', (time.perf_counter()-started)*1000)
     if service and sum(slo.edge_path for slo in cfg.services.values()) > 1:
         tel = scope_edge(tel, service)
-    an = Analysis(tel)
+    an = Analysis(tel, observer=ports.observer)
     an.stages.append(StageRecord("collect", True, 0, f"{len(tel.requests)} requests, {len(tel.metrics)} metric series, "
                                                      f"{len(tel.logs)} logs, {len(tel.spans)} spans, {len(tel.changes)} changes"))
     try:
         an.observation = _timed(an, "observe", observe, tel, cfg, detect, service)
         if detect and not an.observation.detection.detected:
             raise ChainStopped("observe", "nothing user-visible or anomalous in the replayed window: no incident")
+        if detect and on_detected:
+            on_detected(an)  # publish measured impact before potentially slow semantic reasoning
         an.correlation = _timed(an, "correlate", correlate, tel, ports.reasoning)
         measured_at = cfg.slo_for(an.observation.service).measured_at
         an.attribution = _timed(an, "attribute", run_attribution, tel, an.observation, an.correlation, cfg,

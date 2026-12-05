@@ -192,6 +192,9 @@ class AgentLoop:
     # ------------------------------------------------------------ recording
     def _record(self, iid: str, step: Step) -> None:
         self.steps.append(step)
+        if self.svc.ports.observer:
+            self.svc.ports.observer.record('agent.' + (step.tool or step.kind), step.duration_ms,
+                not any(g.verdict == 'reject' for g in step.guardrails), {'tokens': step.tokens})
         budget = {
             "steps": self._budget_steps(),
             "tool_calls": self.tool_calls,

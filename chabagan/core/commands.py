@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import timedelta
+from threading import Lock
 from typing import Any, Callable
 
 from .config import AgentConfig, SloConfig
@@ -66,6 +67,7 @@ class IncidentService(WorkflowMixin):
         self.clock, self.audit_clock, self.notifier = clock, audit_clock, notifier
         self._config, self._agent_config = config_provider, agent_config_provider
         self.remediation = remediation
+        self._replay_lock = Lock()
 
     @property
     def cfg(self) -> SloConfig:
@@ -84,13 +86,13 @@ class IncidentService(WorkflowMixin):
     def scenarios(self) -> list[dict]:
         return self.ingest.available()
 
-    def load_fixture(self, scenario: str, reading: str = "part1") -> Dataset:
+    def load_fixture(self, scenario: str, reading: str = "part1", dataset_id: str | None = None) -> Dataset:
         if reading not in ("part1", "corrected"):
             raise Invalid("reading must be 'part1' or 'corrected'", "field: reading")
         known = {s["id"] for s in self.ingest.available()}
         if scenario not in known:
             raise NotFound(f"unknown scenario {scenario!r}", f"available: {', '.join(sorted(known))}")
-        bundle = self.ingest.load(scenario, reading, self.store.next_id("DS"))
+        bundle = self.ingest.load(scenario, reading, dataset_id or self.store.next_id("DS"))
         self.store.save_bundle(bundle)
         self.store.commit(None, [event("fixture_loaded", bundle.dataset.id, *PLATFORM, self.audit_clock.now(),
                                        f"scenario {scenario} ({reading}) loaded: {len(bundle.requests)} requests; "
@@ -99,6 +101,15 @@ class IncidentService(WorkflowMixin):
 
     def replay(self, dataset_id: str, actor: str = "sre-demo", role: str = "sre") -> dict:
         """Evaluate every configured edge SLO, preserving the primary response for older clients."""
+        if not self._replay_lock.acquire(blocking=False):
+            raise Conflict("A replay is already running. Wait for its investigation to finish before replaying again.",
+                           "The detected incident is visible in GET /incidents while AI analysis runs.", "REPLAY_IN_PROGRESS")
+        try:
+            return self._replay_all(dataset_id, actor, role)
+        finally:
+            self._replay_lock.release()
+
+    def _replay_all(self, dataset_id: str, actor: str, role: str) -> dict:
         self._dataset(dataset_id)
         results = [self._replay_service(dataset_id, name, actor, role)
                    for name, slo in self.cfg.services.items() if slo.edge_path]
@@ -110,13 +121,22 @@ class IncidentService(WorkflowMixin):
     def _replay_service(self, dataset_id: str, service: str, actor: str, role: str) -> dict:
         ds = self._dataset(dataset_id)
         existing = next((r for r in self.store.list_incidents() if r['dataset_id'] == dataset_id and r['service'] == service), None)
+        pending_id = None
         if existing:
             inc = self.incident(existing['id'])
-            return dict(dataset_id=dataset_id, service=service, incident_id=inc['id'], detected=True,
-                        replayed=True, status=inc['status'], severity=inc['severity'], detection=inc['detection'])
+            if not inc.get('analysis_pending'):
+                return dict(dataset_id=dataset_id, service=service, incident_id=inc['id'], detected=True,
+                            replayed=True, status=inc['status'], severity=inc['severity'], detection=inc['detection'])
+            pending_id = inc['id']  # resume an investigation interrupted by a server restart
+
+        def publish_detection(an: Analysis) -> None:
+            nonlocal pending_id
+            if pending_id is None:
+                pending_id = self._open_incident(ds, an, actor, role, pending=True)['id']
+
         if hasattr(self.ports.reasoning, 'begin_budget'):
             self.ports.reasoning.begin_budget(self.agent_cfg.max_tokens, self.agent_cfg.max_wall_clock_seconds)
-        analysis = run_chain(self.ports, ds, self.cfg, detect=True, service=service)
+        analysis = run_chain(self.ports, ds, self.cfg, detect=True, service=service, on_detected=publish_detection)
         self.store.mark_dataset(ds.id, "replayed")
         det = analysis.observation.detection.to_dict() if analysis.observation and analysis.observation.detection else None
         if analysis.observation is None or not analysis.observation.detection.detected:
@@ -125,15 +145,16 @@ class IncidentService(WorkflowMixin):
                                            data={"detection": det})])
             return {"dataset_id": ds.id, "service": service, "incident_id": None, "detected": False, "reason": note, "detection": det,
                     "indicator": analysis.observation.indicator.to_dict() if analysis.observation else None}
-        incident = self._open_incident(ds, analysis, actor, role)
+        incident = self._open_incident(ds, analysis, actor, role, existing_id=pending_id)
         return {"dataset_id": ds.id, "service": service, "incident_id": incident["id"], "detected": True,
                 "status": incident["status"], "severity": incident["severity"], "detection": det}
 
     # ---------------------------------------------------------------- incident creation
-    def _open_incident(self, ds: Dataset, an: Analysis, actor: str, role: str) -> dict:
+    def _open_incident(self, ds: Dataset, an: Analysis, actor: str, role: str,
+                       existing_id: str | None = None, pending: bool = False) -> dict:
         now = self.audit_clock.now
         obs = an.observation
-        iid = self.store.next_id("INC")
+        iid = existing_id or self.store.next_id("INC")
         state = IncidentState(Status.DETECTED)
         from datetime import timedelta
         detected_at = ds.window.start + timedelta(seconds=obs.detection.detected_at_offset or 0)
@@ -154,6 +175,12 @@ class IncidentService(WorkflowMixin):
                   after=_indicator_digest(inc)),
         ]
         events.append(self._transition(inc, state, Status.ATTRIBUTING, "evidence correlation started"))
+        if existing_id:
+            # Complete the same projection without repeating detection/history or losing operator settings.
+            inc = self.store.get_incident(existing_id)
+            state = IncidentState(inc['status'])
+            events = []
+        inc['analysis_pending'] = pending
         if an.correlation:
             cor = an.correlation
             inc["correlation"] = {"joins": cor.joins, "gaps": cor.gaps,
@@ -171,6 +198,13 @@ class IncidentService(WorkflowMixin):
         if an.attribution:
             att = an.attribution
             inc["attribution"] = att.result.to_dict()
+            from .advanced import explain_evidence
+            from .learning import lessons
+            inc['advanced_analysis'] = explain_evidence(an.telemetry, att.result)
+            inc['prior_lessons'] = lessons(self.store, inc)
+            if any(lesson['label'] == 'incorrect' for lesson in inc['prior_lessons']):
+                inc['review_flags'].append('prior_incorrect_attribution')
+                att.result.notes.append('A comparable diagnosis was previously corrected; human review of the recorded lesson is required.')
             inc["intent"] = asdict(att.intent) if att.intent else None
             inc["narrative"] = asdict(att.narrative)
             inc['trace_interpretation'] = asdict(att.trace_interpretation) if att.trace_interpretation else None
@@ -206,6 +240,9 @@ class IncidentService(WorkflowMixin):
                                 before=None, after=inc["severity"]))
         if an.stopped:
             inc["stopped"] = {"stage": an.stopped.stage, "reason": an.stopped.reason}
+            if state.status == Status.ATTRIBUTING:
+                events.append(self._transition(inc, state, Status.NEEDS_REVIEW, an.stopped.reason))
+                inc['decision'] = {'attribution': 'review_requested', 'by': None, 'question': an.stopped.reason}
         inc["stages"] = [asdict(s) for s in an.stages]
         inc["summary"] = _summary(inc)
         inc["review_flags"] = sorted(set(inc["review_flags"]))
@@ -230,6 +267,7 @@ class IncidentService(WorkflowMixin):
         inc["burn"] = obs.burn.to_dict()
         inc["budget"] = obs.budget.to_dict()
         inc["detection"] = obs.detection.to_dict() if obs.detection else inc.get("detection")
+        inc['slo_history'] = obs.history
         inc["objective"] = obs.burn.objective
         inc["error_budget_consumed"] = obs.budget.consumed_fraction
 
@@ -313,6 +351,9 @@ class IncidentService(WorkflowMixin):
         if not rationale:
             raise Invalid("a rationale is required for every human decision", "field: rationale")
         inc = self.incident(iid)
+        if inc.get('analysis_pending'):
+            raise Conflict("The initial investigation is still running. Wait for it to finish before deciding the cause.",
+                           code="ANALYSIS_IN_PROGRESS")
         state = IncidentState(inc["status"])
         events, now = [], self.audit_clock.now
         if decision == "confirm":
@@ -487,7 +528,9 @@ def _summary(inc: dict) -> str:
     c = a.get("cause")
     ind = inc["indicator"]
     head = f"{inc.get('severity') or '?'} {inc['service']}: {ind['error_rate']:.2%} user-visible ({ind['raw_error_rate']:.1%} raw)"
-    if c and a.get("status") == "attributed":
+    if inc.get('analysis_pending'):
+        s = f"{head}; incident detected, investigating the cause"
+    elif c and a.get("status") == "attributed":
         s = f"{head}; {a.get('statement')} {c['object']} {c['field'].split('.')[-1]} {c['previous_value']} -> {c['current_value']} ({c['change_event']})"
     else:
         s = f"{head}; {a.get('failure_mode', 'unknown')} - attribution declined, review requested"

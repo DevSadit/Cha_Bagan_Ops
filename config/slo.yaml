@@ -48,6 +48,13 @@ burn_rate_ladder:
 # selecting it makes A's one-hour burn fall below the 14.4x page threshold.
 long_window_fill: extrapolate
 
+# Full retained history is used automatically when cumulative counters are available.
+advanced_slo:
+  minimum_coverage: 0.99
+  latency_threshold_ms: 300
+  latency_objective: 0.99
+  merchant_min_requests: 5
+
 detection:
   evaluate_every_seconds: 60         # replay detector tick
   min_requests_for_burn: 1000        # low-traffic guard: do not evaluate burn on fewer requests

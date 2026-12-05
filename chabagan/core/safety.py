@@ -41,6 +41,7 @@ class SafetyContext:
     level_reason: str
     approval: dict | None = None        # approved approval record for this exact action, if any
     controller_evidence: list[str] = field(default_factory=list)
+    observed_sync_windows: list[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -81,6 +82,8 @@ class HumanRecency(Guard):
         if action["kind"] not in CHANGE_TOUCHING_KINDS or not ch:
             return GuardDecision(self.name, "n/a", "the action does not revert a recorded change")
         author = ch.get("author")
+        if ch.get('merged_by') and is_human(ch['merged_by'], ctx):
+            author = ch['merged_by']
         committed_at = ch.get("committed_at")
         if not committed_at:
             return GuardDecision(self.name, "hold", "the change time is unknown; a named human must review it",
@@ -159,6 +162,12 @@ class SyncWindow(Guard):
 
     def check(self, action, ctx):
         repo = action.get("repository")
+        apps = {c.get('app') or c.get('name') for c in ctx.controllers if c.get('path') == repo}
+        for window in ctx.observed_sync_windows:
+            if window.get('kind') == 'deny' and window.get('active_at_end') and (not window.get('applications') or apps.intersection(window['applications'])):
+                verdict = 'hold' if window.get('manual_sync') else 'refuse'
+                return GuardDecision(self.name, verdict, 'Controller reports an active deny sync window; manual sync ' +
+                                     ('requires approval' if verdict == 'hold' else 'is also disabled'), {'window':window})
         if not ctx.slo.sync_windows or not repo:
             return GuardDecision(self.name, "pass", "no sync window applies")
         hm = ctx.now.strftime("%H:%M")
@@ -201,6 +210,8 @@ class Autonomy(Guard):
     name = "autonomy"
 
     def check(self, action, ctx):
+        if action.get("tool") == "open_revert_pr":
+            return GuardDecision(self.name, "hold", "Git merges require an explicit review of this exact field patch")
         text = {"L0": "observe only", "L1": "suggest: a human confirms each action",
                 "L2": "act with approval", "L3": "act within guardrails"}[ctx.level]
         facts = {"level": ctx.level, "source": ctx.level_reason}

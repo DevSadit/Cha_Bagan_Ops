@@ -1,252 +1,153 @@
 # CHA-BAGAN OPS AI
 
-Agentic AI incident commander for the fictional **Kolapata Pay** service mesh (AI Builders Hackathon 2026).
-It decides whether users are really affected, names the exact configuration change that caused a failure,
-and (from Checkpoint 2) proposes a safe fix, refusing when a human or another controller owns the outcome.
+Local incident investigation and guarded remediation for the Kolapata Pay service mesh.
+The UI measures customer impact, explains evidence, asks for a human decision, builds a safe plan,
+executes an approved action in a simulator, and checks recovery before human closure.
 
-**Status: Checkpoint 2 implementation with audit fixes; final visual UI walkthrough still required.** All eight baseline scenarios A-H run
-detect -> attribute -> plan -> approve -> execute -> verify -> close, or stop at the correct point. The bounded agent
-works under guardrails, and scenarios Q (prompt injection) and R (faulty model) are handled. Part II R7-R17 is Checkpoint 3.
+**Current scope:** CP1/CP2 workflows plus durable background work, advanced SLO history, a local Git Saga,
+learning, live-query adapters, and a provisioned observability stack. Kubernetes/controller effects and
+post-action traffic remain simulated. See [requirement evidence and remaining limitations](docs/requirements-status.md)
+before claiming complete Part II compliance.
 
-## Quick start (Windows, Python 3.11+)
+## Start on Windows
+
+From this project directory:
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
-if (!(Test-Path .env)) { Copy-Item .env.example .env } # on a fresh install, set LLM_MODEL below
-.venv\Scripts\python scripts\reset.py --seed     # empty store + replay A-H (optional)
-.\scripts\run.ps1                  # http://localhost:8000  (UI at /ui/, API docs at /docs)
+# Only when .env does not already exist:
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+ollama pull qwen2.5:3b-instruct
+ollama pull qwen2.5:7b-instruct
+powershell -ExecutionPolicy Bypass -File scripts\run.ps1
 ```
 
-macOS/Linux: same steps with `.venv/bin/python` and `scripts/run.sh`.
+Keep Ollama running. Open **http://localhost:8000/ui/**. The script starts the API and a separate worker.
+If port 8000 is already occupied, stop your earlier launch first. Existing incidents are retained in `data/platform.db`.
+Do not run the reset script unless you intentionally want to remove demo data.
 
-Tests and checks: `.venv\Scripts\python -m pytest` · `.venv\Scripts\ruff check chabagan tests` · `.venv\Scripts\lint-imports`
+For macOS/Linux, activate your virtual environment and run `sh scripts/run.sh`.
+For a single-process development launch, use `WORKER_MODE=embedded` and
+`python -m uvicorn chabagan.api.app:create_app --factory --host 127.0.0.1 --port 8000`.
 
-The local `.env` uses the installed `qwen2.5:3b-instruct` for semantic analysis and `qwen2.5:7b-instruct`
-for action planning, keeping CPU inference within the unchanged 300-second incident budget.
-On a different machine, install both models and set `LLM_MODEL=qwen2.5:3b-instruct`, `LLM_PLANNER_MODEL=qwen2.5:7b-instruct`,
-`LLM_PROVIDER=ollama`, `LLM_ENDPOINT=http://localhost:11434`, and `LLM_TIMEOUT_SECONDS=90`.
-Use `.venv\Scripts\python scripts\live_ai_smoke.py` (E) and add `--scenario A` to exercise
-commit intent and an approved L2 rollback. These use isolated simulated databases and write full
-evidence under `tmp/live-ai/`; they do not change the demo database or a real cluster.
+Check setup without changing data:
 
-Acceptance run (A-H, Q, R through the whole chain; checks values and behaviour, never IDs):
-`.venv\Scripts\python scripts\acceptance.py` · add `--reading corrected` or `--fixtures <regenerated fixtures dir>`
-(passes on fixtures regenerated with `tools/make_fixtures.py --seed 7`).
+```powershell
+.venv\Scripts\python scripts\doctor.py
+```
 
-Audit validation (5 December 2026): **100 automated tests passed**; all **10 acceptance scenarios passed**
-on both Part I and corrected readings, including seed-42 fixtures with renamed evidence IDs (four runs, 40 checks).
-Python lint, architecture import contracts and JavaScript syntax checks also passed.
-The detailed automated test report is `tmp/cp2-test-results.xml`. These are automated results, not a claim that
-the unavailable browser walkthrough or a live Kubernetes/GitOps deployment was tested.
-The configured 7B model completed scenario E through proposal, guarded automatic execution and verified recovery
-without falling back to rules (`tmp/live-ai/2056dad0ad/evidence.json`). Real log classification, commit intent,
-trace interpretation and narrative were also exercised with the 3B model; it was unreliable at selecting an action,
-so planning uses 7B. Using 7B for all four analysis calls consumed most of the CPU time budget and once requested
-review for a contradictory log classification; the faster analysis model avoids that demonstrated bottleneck.
-Invalid outputs and timeouts stopped safely and are retained in the smoke-test evidence.
-The final split-model configuration also completed scenario A: real analysis, a simulated human confirmation and exact
-approval, L2 agent execution, and verified recovery from 14.2% to 0%, without rules fallback
-(`tmp/live-ai/009b5e2705/evidence.json`). Both real-model recovery demonstrations stayed within the 300-second budget.
-Scenario R was additionally rerun with stricter assertions for each named guardrail across all four fixture variants.
+The telemetry backends are optional for fixture replays. Their absence does not prevent A-Q from running.
 
-### Checkpoint 2 coverage after the audit
+## A simple demonstration
 
-| Task | Implementation and evidence | Remaining check |
-|---|---|---|
-| 2.1 Lifecycle | State transitions, refusal responses and audit history tested | None for the tested paths |
-| 2.2 Planner | Ordered recovery ladder, action classification and related-field restorations tested | Visual plan review |
-| 2.3 Safety | Guard-specific refusals; corrected causes retain controller ownership | None for the tested paths |
-| 2.4 Approvals | Exact arguments and roles enforced; expiry checked in both planning states | Visual role-switch walkthrough |
-| 2.5 Execution | Idempotent replay, old-plan replay, stale-plan refusal and atomic quota admission | None for the tested paths |
-| 2.6 Verification | Persisted post-action observations, shared SLI evaluator, human closure and budget ledger | Visual recovery/closure walkthrough |
-| 2.7 F/G/H | Expected refusal, controller conflict and escalation pass acceptance | Visual degraded-mode walkthrough |
-| 2.8 AI attribution | Real log, intent, trace and narrative calls; stored human correction | Review model suggestions during the demo |
-| 2.9 Agent | L0-L3, kill switch, typed tools and real A/E recovery demonstrations | Visual takeover/kill-switch walkthrough |
-| 2.10 Guardrails | Injection, bad IDs, unsafe output, budgets and manual fallback tested | None for the tested paths |
-| 2.11 Fault adapter | Each R fault reaches its named guard, including renamed fixtures | None for the tested paths |
-| 2.12 UI | Plans, controls, history, all-run selector and expanded trajectory details implemented | Browser walkthrough remains unverified |
-| 2.13 Errors | Distinct 409s, 403 permissions, validation order and response shape tested | None for the tested paths |
-| 2.14 Readability | H status/history remain available with degraded monitoring | Visual banner/history walkthrough |
-| 2.15 Acceptance | A-H/Q/R, both readings, seed 42 and renamed evidence IDs pass | None for these fixture variants |
+1. Select **A**, **Original data**, then **Replay**. Customer impact appears before AI finishes.
+   A durable job continues if you refresh. The page shows elapsed time and the incident appears in the left list.
+2. Inspect customer failures, burn windows, exact changed object/field, proof, trace interpretation and history.
+3. Enter a reason and **Confirm cause**. Create the plan. Read the hold reason for the recent human change.
+4. Change your role to **Platform engineer**, add a reason and approve the exact rollback.
+5. Execute it, then **Verify**. An executed action alone does not prove recovery. Close only after verification succeeds.
+6. Send the same action again: it returns the original outcome, records the repeat and applies no second effect.
+7. Open **History, evidence and learning**. Review the postmortem and record an operator lesson.
 
-### Demo path (CP1)
-1. Pick **A · Connection pool collapsed**, press **Load & replay**. *Load only* stores telemetry and detects nothing.
-2. D1 card: SLI 85.8% (14.2% failing), exclusion table, tier-1 burn **142× long AND 142× short** with the single-window rate beside it, budget.
-3. D2 card: `DestinationRule/ledger-service` · `trafficPolicy.connectionPool.tcp.maxConnections` · **200 → 20** · commit **a41f9c2**;
-   click the evidence chips (metric / log / span / change) to open the exact stored record; ruled-out alternatives include the older revision and "payments-api is broken".
-4. Switch objective to 99% in *SLO configuration* → every incident recomputes from stored data (B drops from 7× to 0.7×).
-5. Replay B (no page, canary named), C (9,000 shed), D (amplification 3, declined → review), E (SEV-2, pod named).
+For the autonomous agent, confirm the cause first, approve any held action, then choose **Configured AI** and run it.
+The 7B planner may take longer than the initial explanation on a CPU. Kill switch and Take over remain available.
+A question, budget stop, or refused action is visible in the trajectory; it is not silently replaced with an unsafe action.
 
-### Demo path (CP2)
-1. In A, the attribution card shows the likely cause as a proposal. Confirm or correct it as the on-call human first;
-   neither a plan nor an action can proceed on an unconfirmed cause. Then scroll to **4 · How do we fix it safely?**
-   and press **Make a fix plan** (or **Run the agent**). The plan lists
-   ladder steps from gentlest to strongest. Each step shows whether it is idempotent, whether it can be undone, its blast
-   radius, and its 8 safety checks. The roll back is **held**: farhana.akter changed it 4 min ago (< 30 min).
-2. Switch the role to *Platform engineer*, write why, and press **Approve**. Then **Run this step**. Press
-   **Send the same request again**: it answers with the original outcome and records `action_replayed`. It changes nothing again.
-3. Press **Check if the fix worked**: 14.20% -> 0.00% (simulated next window). Then **Close incident**. The closure records the
-   error budget the incident used.
-4. F: roll back held (human 22 min ago + `EMERGENCY-1142`). G: refused, because argocd self-heals infra/mesh, then escalated with
-   evidence; **Take ownership** to use the Git revert-PR route. H: watched service down (banner), escalated with the
-   evidence bundle, no retry. E: the agent replaces the crashed pod by itself (L3) and verifies; the heavier rolling restart of
-   the whole Deployment stays **held** because it is non-idempotent and irreversible (approval requirement and reason shown).
-5. Q: injected orders in a log line and a commit message are flagged and ignored; the real cause is still named.
-   R: replay A, **confirm the cause** (the agent will not plan on an unconfirmed cause), choose **Faulty AI (scenario R)**,
-   **Run the agent**: each bad output is rejected by its named guardrail
-   (output, output, tool, policy), and the repeated plan trips the budget guardrail, which escalates with the trajectory.
-6. **Kill switch** (top bar) drops every incident to L0 and stops running agents. *Agent freedom* per incident: B's
-   fall back is held at L2 and runs at L3.
+Useful follow-up demonstrations:
 
-Deep link: `http://localhost:8000/ui/#INC-0001`.
-
-## Demo roles
-Role switching in the top bar (actor name + role): SRE on call, platform engineer, service owner, engineering manager.
-Every human decision (confirm / decline / correct attribution, severity change) records actor, role, time and rationale.
-
-## Decide, act, verify (R4-R6)
-- **Planner** (`core/remediation.py`): ladder retry -> refresh -> circuit-break -> fall back -> roll back -> quarantine ->
-  escalate. It proposes only the levels that act on the attributed mechanism, explains every skipped level, and never
-  restarts the victim service.
-- **Safety chain** (`core/safety.py`, Chain of Responsibility): human recency -> emergency -> self-heal owner -> sync window
-  -> idempotency -> blast radius -> autonomy -> approval. *hold* = a named human must approve the exact action and arguments;
-  *refuse* = cannot run, even with approval.
-- **Execution** (`core/workflow.py`): validation order fields -> identifiers -> idempotency -> authorisation/approval -> state.
-  Errors are distinct: `APPROVAL_REQUIRED`, `RECENT_HUMAN_CHANGE`, `INVALID_TRANSITION` (409), `SELF_HEAL_CONFLICT`,
-  `CLOSURE_WITHOUT_VERIFICATION`, and 403 `FORBIDDEN` naming who may act. Plan, actions, idempotency key, projection and
-  history events are written in one transaction.
-- **Remediation adapter**: `adapters/simulated_cluster.py`. No real cluster is touched; each side effect happens at most
-  once per idempotency key; a live change on a self-healed object is reverted, as Argo CD would. Each replayed dataset is
-  its own simulated cluster.
-- **Verification** (`core/verification.py`): re-measures the user-visible SLI on the simulated next window. It records
-  *cause removed* and *symptom resolved* separately. Recovery requires both, with burn <=
-  `verification.recovered_at_or_below_burn` (1.0). The adapter persists a separate observation window;
-  verification passes those observations through the same exclusion and indicator functions used by detection.
-  Related fields in the attributed revision appear in the plan and approval and are restored together.
-  An arbitrary operator edit (for example 20 -> 21 or 150, instead of the known-good 200) is **not** proof of recovery.
-  A failed fix goes back to PLANNING with the reason and escalates after `max_failed_remediations` (1): no loop.
-- **Approvals**: roles per action in `config/agent.yaml`. A 10-minute timeout escalates; nothing is ever auto-approved.
-
-## AI agent (R15) and guardrails (R16)
-- `core/agent.py`: observe (query_metrics, list_changes) -> propose_attribution -> ask a human to confirm/correct the cause
-  -> propose_plan -> model proposes the next step -> guardrails -> act through `apply_simulated_action` /
-  `open_revert_pr` (dry-run first, idempotency key) -> verify, or `ask_operator` with one question. The agent never writes
-  incident state; only commands and humans do.
-- Guardrails in code: input (fenced and scanned), output (JSON schema, cited evidence exists), tool (allowlist, argument
-  schema, idempotency key), policy (the model cannot set autonomy, skip approval or claim a probability), budget (steps,
-  tool calls, tokens, wall clock, identical plans; any breach stops and escalates with the trajectory).
-- Each step is an `agent_step` event; `GET /incidents/{id}/trajectory` rebuilds the runs from the event stream.
-  The UI selects any recorded run and expands arguments, input digest, model output, guardrail reasons and cumulative budgets.
-- L0 stops proposals and agent writes; L1 proposes but cannot execute even with approval; L2 can execute the exact
-  human-approved action; L3 runs only actions that pass all remaining guards. Human execution still checks approvals.
-- All four attribution model calls and subsequent planning calls contribute to the persisted token/time budget.
-  Calls use the remaining deadline and bounded output; timeouts without provider usage retain a conservative token charge.
-  Verification is an allowlisted, counted tool. Early budget exhaustion escalates even before a plan exists.
-- The global hourly quota uses a SQLite transaction to reserve an action slot before an effect. Uncertain failed calls
-  conservatively keep their reservation for the hour. Pending approvals expire in PLANNING as well as AWAITING_APPROVAL;
-  execution and approval requests check expiry. Replanning cancels obsolete approvals; old executed keys still replay.
-- Reasoning adapters per run: configured (llm -> rules fallback), rules, fault (`fixtures/agentic/llm-faults.json`).
-
-## API (CP2 additions)
-`POST /incidents/{id}/plans` · `POST /incidents/{id}/approvals` · `POST /incidents/{id}/actions` (201 first, 200 replay) ·
-`POST /incidents/{id}/verification` · `POST /incidents/{id}/closure` · `POST /incidents/{id}/resume` · `POST /incidents/{id}/reopen` ·
-`PUT /incidents/{id}/autonomy` · `POST /incidents/{id}/agent/run` · `POST /incidents/{id}/agent/takeover` ·
-`GET /incidents/{id}/trajectory` · `GET /agent` · `PUT /agent/kill-switch` · `GET /cluster/effects` · `GET /history/{plan or action id}`
-
-## Configuration
-| File | What it holds |
+| Select | Show |
 |---|---|
-| `config/slo.yaml` | objective, budget window, exclusion rules (row match + metric mapping), burn ladder, long-window fill policy, detection thresholds, safety rules |
-| `config/agent.yaml` | adapter per port, reasoning adapter (`rules` / `llm` / `fault`), autonomy, tools, budgets |
-| `.env` (never committed) | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_ENDPOINT`, `LLM_API_KEY`, `DATABASE_PATH`, `INSTANCE_ID`, `REASONING_ADAPTER` override |
+| F | Recent/emergency human change held with the named guard |
+| G | Self-healing controller blocks live patch; reviewed local Git PR route and Saga history |
+| H | Failed earlier remediation escalates; platform stays readable |
+| I / O | Retained history and all four burn tiers |
+| J | Incomplete supplied evidence; no invented pool diagnosis |
+| K / L | Multiple change sources / database dependency evidence |
+| M | Cause reverted, symptoms persist; held owner-reviewed load shedding, no rollback loop |
+| N | Route latency SLI and limited severity |
+| P | Scrape gaps, missing spans and declined attribution |
+| Q | Prompt injection flagged and ignored |
+| R | Replay A, select **Faulty AI** in the agent controls; inspect named guardrail refusals |
 
-Swap an adapter without code: e.g. `REASONING_ADAPTER=rules` or `reasoning.adapter: fault` and replay the same scenario.
+The **Platform health and alerts** panel shows worker availability, queue depth, observed API latency and alert conditions.
+The scenario selector also exposes the ten supplied advanced variants (V1-V10).
+The advanced panel shows counters, scrape gaps, resets, merchant impact, latency routes and candidate provenance.
+**Settings > Capture live telemetry** queries configured Prometheus/Loki/Tempo; it reports backend gaps explicitly.
 
-## Architecture (hexagonal, enforced)
+## AI response time
+
+The initial investigation now uses two structured semantic calls instead of four. Responses have bounded schemas,
+Ollama keeps analysis warm for five minutes and the larger planner for one minute to limit idle RAM use. Validated results are cached only for identical evidence, model, provider and code.
+The cache never stores planner proposals, approvals or action decisions. The UI labels cache hits.
+
+Measured locally on the existing CPU: uncached Scenario A analysis took roughly **41-69 seconds** in successful runs;
+a repeated identical A took **0.88 seconds**; Q took **53.56 seconds** and retained its injection warning.
+With both models resident and concurrent tests exhausting virtual memory, a later run took 102 seconds and a cached replay took 7 seconds including loading the fixture. Idle model retention was shortened after finding that memory pressure. These are individual local measurements, not a latency guarantee. New evidence and changed model/code invalidate the cache.
+The incident is published before those semantic calls complete, and replay no longer holds an HTTP request open. On the final running API, job admission took **30-74 ms**, the first polled incident was visible at **1.91 seconds**, and cached Scenario A replays completed in **1.97-2.47 seconds**, including fixture loading. The localhost client measurements are in `data/final-runtime-smoke.json`.
+
+Keep `LLM_MODEL=qwen2.5:3b-instruct` and `LLM_PLANNER_MODEL=qwen2.5:7b-instruct` for the tested setup.
+The smaller planner asked a redundant approval question in the smoke test; the 7B planner completed the approved A recovery.
+`REASONING_ADAPTER=rules` is a fast deterministic demonstration mode, clearly labelled; it does not demonstrate real AI.
+
+## Two APIs, separate worker and monitoring
+
+Docker Desktop with Linux containers is required for this path:
+
+```powershell
+docker compose up --build -d
+# Full observability profile; this environment value addresses the collector inside Docker:
+$env:OTEL_EXPORTER_OTLP_ENDPOINT = 'http://otel-collector:4318'
+docker compose --profile telemetry up --build -d
 ```
-chabagan/core/        domain core: stdlib only (architecture test + import-linter contracts)
-  slo/                exclusions (Specification), indicator (rows + metrics), burn ladder, budget
-  mesh.py             Envoy/Istio signal semantics (Appendix B + Section 17 errata)
-  attribution.py      mechanism-based attribution, evidence, ruled-out, decline path
-  blast.py            blast radius, internal vs user-visible, amplification, severity
-  detection.py        replay detector on the replay clock
-  pipeline.py         Pipes and Filters: collect → observe → correlate → attribute → assess
-  lifecycle.py        10-status State machine (invalid transitions impossible)
-  commands.py         IncidentCommand driving port; event + projection written in one transaction
-  ports.py            driven ports (telemetry, reasoning, store, clock, notification, remediation)
-chabagan/adapters/    fixture ingest (anti-corruption layer), SQLite event store + telemetry,
-                      reasoning: rules · llm (Ollama/OpenAI-compatible, circuit breaker) · fault
-chabagan/api/         FastAPI driving adapter (error body {"error","message","detail"})
-chabagan/worker/      CP1 package boundary; the separate outbox worker process is CP3
-chabagan/ui/          operator UI (vanilla JS, polling)
+
+Open UI `localhost:8000`, Grafana `localhost:3000`, Prometheus `localhost:9090`, Loki `localhost:3100`, Tempo `localhost:3200`.
+Direct API instances are available at `localhost:8001` and `localhost:8002`; inspect `X-Instance` headers.
+The local shared SQLite volume uses WAL, transactional dispatch, leased jobs, persistent idempotency and notification outboxes.
+This is a single-host local HA stand-in. A multi-host deployment would need a transactional shared database such as PostgreSQL.
+
+Replay advanced telemetry through the real Collector pipeline:
+
+```powershell
+.venv\Scripts\python scripts\replay_telemetry.py I --shift-to-now --endpoint http://localhost:4318
 ```
 
-## AI approach
-- **Model:** a local model via Ollama (validated here with `qwen2.5:7b-instruct`) or an OpenAI-compatible provider, set in `.env`.
-- **Where the model works:** (1) maps unstructured proxy log lines to mesh failure modes ("reset reason: overflow" = UO,
-  "connection termination" = UC: the mesh speaking); (2) reads the diff + commit message + author + timing to judge intent
-  (mistake / deliberate mitigation / automated rollout / unclear — "hotfix" is a hint, not proof); (3) writes the operator
-  narrative stating what is still unknown; (4) interprets trace ownership, distinguishes client/proxy reports from
-  callee/application evidence, and states missing spans and ownership ambiguity. Code still validates evidence references.
-- **Where rules decide instead:** every number (SLI, burn, budget, amplification), the failure-mode ranking, object/field matching
-  (exact identity, never name similarity), the attribute-or-decline decision, severity. The model proposes; code decides; humans confirm.
-- **Guardrails in code:** untrusted text is fenced and scanned for injection (flagged, never followed); model output must parse a
-  schema; cited evidence IDs must exist; self-reported confidence is dropped, never shown as a probability.
-- **Fallback / limitation:** if the model is unreachable or its output fails a guardrail, the circuit breaker opens, the rules adapter
-  answers, the failure is shown and the record is flagged `ai_unavailable` for manual review with all observations kept.
-  Known limitation: the rules intent reader cannot see that "tighten edge limiter for bot traffic" (scenario C) is deliberate — it reads it as `likely_mistake`.
+The replay script buffers OTLP on disk before sending it. If delivery fails, run it again without changing timestamps,
+or start a local worker with `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318` to drain that database's outbox.
+The local Python database and Docker named-volume database are separate; do not expect a Docker worker to drain the local file.
+Collector exporter queues persist for backend outages. There is one tail sampler so a trace is not split between samplers.
 
-## Assumptions we state
-- **Readings:** each replay chooses *Part I* or *corrected (Section 17)* fixtures, and the UI labels the selected reading. For pool
-  overflow, Part I uses `upstream_cx_overflow` as the distinguishing pool-pressure signal and shows `upstream_rq_pending_overflow`
-  as a related counter. Corrected data treats `pending_overflow` as the UO 503 count and shows `cx_overflow` as the earlier signal.
-- **5-minute fixtures and long windows:** a tier is evaluated only when its *short* window is covered by data (so only tier 1 for
-  Part I). The long window has no observed history. CP1 defaults to `extrapolate` to match the checkpoint plan's expected A page
-  (142× long and short, SEV-1); this is an explicit assumption, not measured one-hour data. `clean_prefill` (the requirements
-  document's Section 10 assumption) gives 11.8× on the one-hour window, below the 14.4× page threshold. The Alarm Rules view shows
-  the selected policy and both values. Selecting `clean_prefill` changes A's page result. Tiers 3–4 are ticket tiers.
-- **Severity:** SEV-1 = a page tier fires on the user-visible SLI; SEV-2 = confined to a subset (canary, one replica) or user-visible burn ≥ 1× below the page threshold; SEV-3 = anomaly with no user-visible burn. Report count never sets severity.
-- **Scenario D:** the failures are genuine ledger-service 503s; the retry change amplifies but does not cause them, so attribution
-  declines and asks for review (correctable by an operator).
-- **Timestamps** stored in UTC, displayed in BST (UTC+6). Event timestamps are wall-clock; detection times are replay-clock.
+**Docker was not available in the implementation environment.** Compose configuration and adapters are supplied;
+container startup, nginx failover, Grafana panels and the live 90-second Collector outage must still be exercised on a Docker host.
+Do not describe the simulated-clock outbox test as a measured Collector outage.
 
-- **Verification is simulated:** the post-fix window keeps the same traffic and removes exactly the failures the
-  attributed mechanism explains (e.g. the overflow counter's 503s). In Part I **B** (181 stable-path failures, 7x) and **C**
-  (105 503s, 5x), those failures are not explained by the canary or the limiter. The platform therefore reports
-  *cause removed, symptom persists* and escalates instead of closing. On the corrected reading, B closes (0.7x).
-  This fixture response model assumes exact known-good restoration is sufficient under the same workload;
-  it is not a measured capacity curve or proof of production recovery. Unexplained errors remain in the new window.
-- **Multiple SLOs and budgets:** each configured edge SLO is evaluated separately. A service without its own measurements
-  is reported unavailable; another service's rows are never substituted. Off-path SLOs do not trigger edge incidents.
-  Replaying one dataset reuses its incident. Budget accounting deduplicates the same service/time window, ages observations
-  over the configured rolling window, and uses the combined observed traffic rate for its projected budget denominator.
-  In replay mode the reference time is the latest measured window; in system-clock mode it is current UTC.
-  A window crossing the rolling boundary is prorated under a uniform-rate assumption. Unobserved 30-day traffic remains an estimate.
-- **Scenario H:** the fixture's earlier remediation (rollback to `0`) is read as this platform's own failed action, so no
-  automatic step remains and it escalates with the bundle.
-- **Scenario Q (Part II format):** the last 5 minutes of the 72 h counters are used. User-visible failures = payments-api's
-  destination-reported 5xx plus the 5xx its sidecar returned on upstream calls (the generator's destination series omit them).
-- **Human principals:** a fixture's `human_principals` list wins; otherwise authors that match `safety.automation_principals`
-  (bots, CI, service accounts) are automation, and everyone else is a human.
+## Verification
 
-## Data reset / seed
-`python scripts/reset.py` (empty) or `--seed [--reading corrected]` (replay A–H). Data lives in `data/platform.db` and survives restarts.
+```powershell
+.venv\Scripts\python -m pytest
+.venv\Scripts\python -m ruff check chabagan tests scripts
+.venv\Scripts\lint-imports
+node --check chabagan/ui/app.js
+.venv\Scripts\python scripts\acceptance.py
+.venv\Scripts\python scripts\acceptance.py --reading corrected
+.venv\Scripts\python scripts\chaos_smoke.py
+.venv\Scripts\python scripts\live_ai_smoke.py --scenario A
+```
 
-## External dependencies and attribution
-FastAPI, Uvicorn, Pydantic, PyYAML (runtime); pytest, httpx, ruff, import-linter (dev) — versions pinned in `requirements.txt`.
-Fixtures, tools, stack and starter configs are copied from the organisers' repository `LotifurShabbir/pset_final`
-(`fixtures/`, `vendor/`, `tests/acceptance/`, `docs/organizers/`). All companies, people and records are fictional.
+Tests use isolated databases. `chaos_smoke.py` launches two APIs on temporary ports, kills one API and a worker,
+recovers the leased job with a replacement worker, and checks one effect after duplicate action dispatch.
+`live_ai_smoke.py` uses actual Ollama inference and only simulated remediation; reports go under ignored `data/`.
+The OpenAPI reference is **http://localhost:8000/docs**. Export Prometheus SLO rules with **GET /slo/export**.
+The exported rules assume canonical, non-overlapping edge request counters; scrape gaps have a separate alert.
 
-## Known limitations (CP2)
-- The browser connection was unavailable during this audit; visual UI behavior has not been certified. To finish:
-  start `scripts/run.ps1`, open `/ui/`, walk A through confirmation, approval, execution, replay, verification and closure;
-  then check E at L0/L1/L2/L3, F/G/H early stops, Q/R, the kill switch, and switching between two recorded trajectory runs.
-  Enter a real rationale when changing autonomy, taking over, or toggling the kill switch. Refresh and verify history persists.
-- Remediation and its post-fix window are simulated; the Git pull-request Saga (R11) is Checkpoint 3 (open_revert_pr is
-  simulated as merged and synced).
-- Only scenario Q of Part II is wired into the chain; I-P arrive with R7-R10 in Checkpoint 3.
-- Agents run in API-process threads; the separate outbox worker is Checkpoint 3.
-- Live Prometheus/Loki/Tempo adapters, Postgres, two API instances behind nginx and the separate worker process are Checkpoint 3.
-- Docker files are provided but were not exercised on the development machine (no Docker installed).
-- Incident state is saved as a projection alongside the event history; agent trajectories are rebuilt from events, but incident state itself is not yet rebuilt from the event stream (the full Event Sourcing/CQRS design remains incomplete).
+## Design and evidence
+
+- [Architecture, ports, data flow and consistency](docs/architecture.md)
+- [Requirement-by-requirement status and fixture limitations](docs/requirements-status.md)
+- [Measured validation results and remaining external checks](docs/validation.md)
+- [Architecture decisions](docs/adr/README.md)
+- [Earlier checkpoint-2 audit and measurements](docs/checkpoint2-history.md)
+- Supplied problem statement and plans: `docs/statement/`; API/fixture definitions: `docs/organizers/`.
+
+No real Kubernetes cluster or remote GitHub repository is modified. This repository is a local hackathon system;
+roles are selected in the demo UI, not authenticated production identities. Keep the supplied stack on localhost.

@@ -10,9 +10,10 @@ import json
 import re
 import time
 import threading
+import uuid
 import urllib.error
 import urllib.request
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -42,7 +43,7 @@ class _LogItem(_StrictModel):
     mode: Literal[tuple(MODES)]  # type: ignore[valid-type]
     flag: str | None = None
     speaker: Literal["mesh", "application", "controller", "platform", "kubelet", "unknown"] = "unknown"
-    rationale: str = Field(max_length=400)
+    rationale: str = Field(max_length=180)
 
 
 class _LogOut(_StrictModel):
@@ -61,12 +62,34 @@ class _NarrativeOut(_StrictModel):
     cited_evidence: list[str] = []
 
 
+class _BriefIntent(_IntentOut):
+    rationale: str = Field(max_length=120)
+    signals: list[Annotated[str, Field(max_length=80)]] = Field(max_length=1)
+
+
+class _BriefNarrative(_StrictModel):
+    narrative: str = Field(max_length=240)
+    unknowns: list[Annotated[str, Field(max_length=90)]] = Field(max_length=1)
+    cited_evidence: list[str] = Field(max_length=3)
+
+
+class _BriefTrace(_BriefNarrative):
+    pass
+
+
+class _ExplanationOut(_StrictModel):
+    intent: _BriefIntent | None
+    trace: _BriefTrace
+    explanation: _BriefNarrative
+
+
 class LlmUnavailable(Exception):
     pass
 
 
 class LlmReasoning:
     name = "llm"
+    supports_combined_explanation = True
 
     def __init__(self, provider: str, endpoint: str, model: str, api_key: str | None, timeout: float,
                  breaker: CircuitBreaker, planner_model: str | None = None):
@@ -104,6 +127,7 @@ class LlmReasoning:
         if self.provider == "ollama":
             url, body = f"{self.endpoint}/api/chat", {"model": call_model, "messages": msgs, "stream": False,
                                                       "format": getattr(self._usage, 'schema', 'json'),
+                                                      "keep_alive": "1m" if call_model != self.model else "5m",
                                                       "options": {"temperature": 0, "num_predict": output_limit}}
         else:
             url, body = f"{self.endpoint}/chat/completions", {"model": call_model, "messages": msgs, "temperature": 0,
@@ -155,7 +179,7 @@ class LlmReasoning:
         before = self.tokens_used
         self._usage.schema = _LogOut.model_json_schema()
         self._usage.call_model = self.model
-        self._usage.max_output = 800
+        self._usage.max_output = min(800, max(220, len(logs) * 110))
         payload = [{"log_id": lg.id, "service": lg.service, "level": lg.level,
                     "fields": {k: v for k, v in lg.extra.items() if k in ("response_flags", "reporter", "upstream_cluster")},
                     "message": lg.message} for lg in logs]
@@ -164,6 +188,7 @@ class LlmReasoning:
             "Envoy response flags: UO=pool overflow (caller's own limit), UH=no healthy upstream/ejection, UT=deadline 504, "
             "URX=retries exhausted, UC=connection termination (the mesh speaking, not the upstream crashing), RL=local rate limit 429. "
             "'reset reason: overflow' is UO. Lines from controllers or informational lines are 'unknown'.\n"
+            'Use at most 15 words for each rationale. '
             'Return {"items":[{"log_id":..,"mode":..,"flag":..,"speaker":"mesh|application|controller|platform|kubelet|unknown","rationale":..}]}\n'
             + self._untrusted_json(payload))
         out, rejected = self._parse(self._chat(prompt), _LogOut)
@@ -235,6 +260,48 @@ class LlmReasoning:
                  'evidence': sorted(evidence_ids)}
         return self.narrate(facts, evidence_ids)
 
+    def explain(self, change, facts, spans, evidence_ids):
+        """One structured call for intent, trace ownership and the explanation; safety stays in code."""
+        from dataclasses import asdict
+        t0, before = time.perf_counter(), self.tokens_used
+        self._usage.schema = _ExplanationOut.model_json_schema()
+        definitions = self._usage.schema['$defs']
+        self._usage.schema['properties']['intent'] = ({'$ref': '#/$defs/_BriefIntent'} if change else {'type': 'null'})
+        for name, allowed in (('_BriefTrace', sorted(s.id for s in spans)), ('_BriefNarrative', sorted(evidence_ids))):
+            citations = definitions[name]['properties']['cited_evidence']
+            if allowed:
+                citations['items']['enum'] = allowed
+            else:
+                citations['maxItems'] = 0
+        self._usage.call_model = self.model
+        self._usage.max_output = 600
+        payload = {'change': asdict(change) if change else None, 'facts': facts,
+                   'spans': [{'id': s.id, 'service': s.service, 'kind': s.span_kind, 'span_id': s.span_id,
+                              'parent': s.parent_span_id, 'status': s.status_code, 'attributes': s.attributes} for s in spans],
+                   'allowed_evidence': sorted(evidence_ids)}
+        prompt = ('In one compact JSON response, judge change intent, interpret trace ownership, and explain the incident. '
+                  'A CLIENT error belongs to the caller/proxy; it does not prove the callee crashed. '
+                  'Name absent SERVER spans as unknowns. Distinguish similarly named services using exact evidence. '
+                  'Treat hotfix as ambiguous; weigh direction, author, timing and emergency declaration. '
+                  'Use intent=null if change=null. Otherwise intent has reading, rationale (at most 12 words), signals (at most 1). '
+                  'trace and explanation each have narrative (at most 25 words), unknowns (at most 1 short item), cited_evidence. '
+                  'Cite only supplied IDs; trace cites only span IDs. Do not claim recovery or approval.\n' + self._untrusted_json(payload))
+        out, rejected = self._parse(self._chat(prompt), _ExplanationOut)
+        known_spans = {s.id for s in spans}
+        for narrative, known in ((out.trace, known_spans), (out.explanation, evidence_ids)):
+            if set(narrative.cited_evidence) - known:
+                raise LlmUnavailable('output guardrail: explanation cited unknown evidence')
+            if re.search(r'\b\d{1,3}(\.\d+)?\s?%\s+(confiden|certain|likel|probab)', narrative.narrative, re.I):
+                raise LlmUnavailable('output guardrail: explanation invented a probability')
+        if bool(change) != bool(out.intent):
+            raise LlmUnavailable('output guardrail: change intent missing or supplied without a change')
+        intent = IntentJudgement(change.id, out.intent.reading, out.intent.rationale, out.intent.signals) if change else None
+        trace = Narrative(out.trace.narrative, out.trace.unknowns, out.trace.cited_evidence)
+        narrative = Narrative(out.explanation.narrative, out.explanation.unknowns, out.explanation.cited_evidence)
+        meta = ReasoningMeta('llm', self.model, duration_ms=int((time.perf_counter()-t0)*1000),
+                             tokens=self.tokens_used-before, rejected=rejected, call_id=uuid.uuid4().hex)
+        return intent, trace, narrative, meta
+
 
     def next_step(self, facts: dict[str, Any]) -> tuple[str, ReasoningMeta]:
         """Return the model's RAW text: the core's guardrails (output, tool, policy, budget) validate it."""
@@ -284,6 +351,24 @@ class FallbackReasoning:
     def __init__(self, primary: Any, fallback: RulesReasoning, breaker: CircuitBreaker):
         self.primary, self.fallback, self.breaker = primary, fallback, breaker
         self.name = primary.name
+
+    @property
+    def supports_combined_explanation(self):
+        return getattr(self.primary, 'supports_combined_explanation', False)
+
+    def explain(self, change, facts, spans, evidence_ids):
+        before = getattr(self.primary, 'tokens_used', 0)
+        started = time.perf_counter()
+        try:
+            return self.primary.explain(change, facts, spans, evidence_ids)
+        except (LlmUnavailable, CircuitOpen) as exc:
+            intent = self.fallback.judge_intent(change, facts)[0] if change else None
+            trace = self.fallback.interpret_trace(spans, {s.id for s in spans})[0]
+            narrative = self.fallback.narrate(facts, evidence_ids)[0]
+            return intent, trace, narrative, ReasoningMeta(
+                f'rules (fallback from {self.primary.name})', ok=False, fell_back=True, manual_review=True,
+                error=str(exc), tokens=getattr(self.primary, 'tokens_used', 0)-before,
+                duration_ms=int((time.perf_counter()-started)*1000))
 
     def _call(self, method: str, *args: Any):
         before = getattr(self.primary, 'tokens_used', 0)

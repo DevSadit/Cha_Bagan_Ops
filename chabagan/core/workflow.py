@@ -53,7 +53,7 @@ class WorkflowMixin:
         level, why = effective_level(action["kind"], self.agent_cfg, self.kill_switch(), inc.get("autonomy_override"))
         return SafetyContext(now=self.clock.now(ds), slo=self.cfg, agent=self.agent_cfg, controllers=self._controllers(ds),
                              human_principals=list(ds.context.get("human_principals") or []), level=level, level_reason=why,
-                             approval=approval, controller_evidence=self._controller_evidence(inc))
+                             approval=approval, controller_evidence=self._controller_evidence(inc), observed_sync_windows=ds.context.get("sync_windows", []))
 
     def _evaluate_action(self, inc: dict, a: dict) -> dict:
         approval = a.get("approval") if (a.get("approval") or {}).get("decision") == "approve" else None
@@ -304,6 +304,10 @@ class WorkflowMixin:
         self.sweep_approvals()
         inc = self.incident(iid)
         a = self._action(inc, plan_id, action_id)
+        # Another API may have committed the same action while approvals/state were refreshed.
+        # The action record and VERIFYING transition are atomic; re-enter the replay branch before guards.
+        if self.store.idempotency(key):
+            return self.execute(iid, plan_id, action_id, actor, role, key, dry_run)
         if role == 'agent':
             level, _ = effective_level(a['kind'], self.agent_cfg, self.kill_switch(), inc.get('autonomy_override'))
             if level in ('L0', 'L1'):
@@ -315,7 +319,7 @@ class WorkflowMixin:
                                                              "code": "ATTRIBUTION_NOT_CONFIRMED"})])
             raise self.Conflict(note, "use the attribution controls to confirm or correct the cause, then retry",
                                 "ATTRIBUTION_NOT_CONFIRMED")
-        if role == "agent" and "ai_unavailable" in (inc.get("review_flags") or []):
+        if role == "agent" and set(inc.get("review_flags") or []) & {"ai_unavailable", "prior_incorrect_attribution"}:
             note = "automatic action held: AI reasoning is unavailable and the incident requires manual review"
             self.store.commit(self._strip(inc), [event("action_refused", iid, actor, role, now(), note,
                                                        data={"plan_id": plan_id, "action_id": a["id"],
@@ -387,7 +391,10 @@ class WorkflowMixin:
                 why = (f"approved by {ap['actor']} ({ap['role']})" if dec["verdict"] == "approved"
                        else f"allowed without approval: {a['safety_summary']}")
                 events.append(self._guarded_transition(inc, state, Status.EXECUTING, f"{a['title']} {why}", (actor, role)))
-            result = self.remediation.apply(self._apply_payload(inc, a), False, key)
+            try:
+                result = self.remediation.apply(self._apply_payload(inc, a), False, key)
+            except ValueError as exc:
+                raise self.Conflict(str(exc), 'No verified recovery; review the durable Saga history before replanning', 'REMEDIATION_FAILED') from exc
             outcome = {**result, "action_id": a["id"]}
             a.update(status="executed", outcome=outcome, executed_by={"actor": actor, "role": role, "at": to_iso(now())},
                      result=result)
@@ -431,7 +438,7 @@ class WorkflowMixin:
         ctrl = next((c for c in self._controllers(ds) if c.get("self_heal") and a.get("repository") and c.get("path")
                      and (a["repository"] == c["path"] or a["repository"].startswith(c["path"]))), None)
         return {**{k: a.get(k) for k in ("id", "kind", "tool", "target", "field", "from_value", "to_value", "related_changes")},
-                "self_heal_controller": ctrl, "scope": inc["dataset_id"]}
+                "self_heal_controller": ctrl, "scope": inc["dataset_id"], "incident_id": inc["id"], "approval": a.get("approval")}
 
     def _actions_last_hour(self) -> int:
         cutoff = self.audit_clock.now() - timedelta(hours=1)

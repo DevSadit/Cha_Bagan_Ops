@@ -55,9 +55,15 @@ def verify(incident: dict, observation: dict, cfg: SloConfig) -> VerificationRes
     after = window(ind.errors, ind.total) if ind else window(0, 0)
     removed = observation['cause_removed']
     resolved = bool(ind and ind.total) and after['burn'] <= cfg.recovered_at_or_below_burn + 1e-9
-    recovered = removed and resolved
+    observed = (parse_ts(observation['end']) - parse_ts(observation['start'])).total_seconds()
+    hold = float(cfg.raw.get('verification', {}).get('hold_seconds', 300))
+    held = observed >= hold
+    recovered = removed and resolved and held
+    observation['checks'].append(f'Recovery observation covers {observed:g}s; required hold {hold:g}s; satisfied={held}')
     if recovered:
         reason = f"indicator recovered: {before['error_rate']:.2%} -> {after['error_rate']:.2%} in stored observation {observation['id']}"
+    elif removed and resolved and not held:
+        reason = f'Recovery hold incomplete: observed {observed:g}s of required {hold:g}s'
     elif removed:
         reason = f"cause removed, symptom persists: {after['errors']} failures in the post-action window"
     else:

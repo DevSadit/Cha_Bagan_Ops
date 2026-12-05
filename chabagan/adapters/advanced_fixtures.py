@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from ..core.model import ChangeEvent, Dataset, LogLine, MetricSeries, ServiceInfo, TraceSpan, Window
+from ..core.model import ChangeEvent, CounterSeries, Dataset, LogLine, MetricSeries, ServiceInfo, TraceSpan, Window
 from ..core.ports import FixtureBundle
 from ..core.timeutil import parse_ts
 
@@ -49,6 +49,7 @@ def counter_delta(values: list[float | None], points: int) -> float:
     inc, prev = 0.0, None
     for v in window:
         if v is None:
+            prev = None  # do not invent an increase across a missing scrape
             continue
         if prev is not None:
             inc += v - prev if v >= prev else v
@@ -68,19 +69,29 @@ class AdvancedIngest:
         p = self.root / "advanced" / "index.json"
         return json.loads(p.read_text(encoding="utf-8")).get("scenarios", []) if p.exists() else []
 
-    def load(self, scenario: str, dataset_id: str) -> FixtureBundle:
-        d = json.loads((self.root / "advanced" / f"scenario-{scenario}.json").read_text(encoding="utf-8"))
+    def load(self, scenario: str, dataset_id: str, variant: str | None = None) -> FixtureBundle:
+        path = self.root / "advanced" / "variants" / (variant + ".json") if variant else self.root / "advanced" / f"scenario-{scenario}.json"
+        d = json.loads(path.read_text(encoding="utf-8"))
         w = d["window"]
         step = int(w.get("step_seconds", 60))
         end = parse_ts(w["end"])
         points = max(1, self.window_minutes * 60 // step)
         start = end - timedelta(seconds=points * step)
         ctx = dict(d.get("context") or {})
+        from ..core.timeutil import duration_seconds
+        for controller in ctx.get('controllers', []):
+            if controller.get('name') == 'flux' and controller.get('interval'):
+                controller.setdefault('self_heal',True)
+                controller.setdefault('auto_sync',True)
+                controller.setdefault('app',controller.get('path'))
+                controller.setdefault('revert_within_seconds',duration_seconds(controller['interval']))
         ctx["source_format"] = "advanced (72 h counters, OTLP, change events)"
         ctx["observation_window_minutes"] = self.window_minutes
         ctx["notes"] = d.get("notes", [])
+        ctx['history_start'] = w['start']
+        ctx['change_provenance'] = d.get('change_events', [])
         services = [ServiceInfo(*s) for s in DEFAULT_SERVICES]
-        ds = Dataset(id=dataset_id, scenario=d.get("scenario", scenario), title=d.get("title", scenario), reading="corrected",
+        ds = Dataset(id=dataset_id, scenario=scenario if variant else d.get("scenario", scenario), title=d.get("title", scenario), reading="corrected",
                      window=Window(start, end, None), services=services, context=ctx, loaded_at=datetime.now(timezone.utc))
 
         metrics: list[MetricSeries] = []
@@ -127,7 +138,10 @@ class AdvancedIngest:
         changes: list[ChangeEvent] = []
         for n, ev in enumerate(d.get("change_events") or [], start=1):
             changes.append(self._change(n, ev))
-        return FixtureBundle(ds, [], metrics, logs, spans, [c for c in changes if c is not None])
+        counters = [CounterSeries(f'MET-{n:02d}', c['name'], {k: str(v) for k, v in c.get('labels', {}).items()},
+                                  parse_ts(w['start']), step, c.get('values', []), c.get('type', 'counter'))
+                    for n, c in enumerate(d.get('counters', []), start=1)]
+        return FixtureBundle(ds, [], metrics, logs, spans, [c for c in changes if c is not None], counters)
 
     @staticmethod
     def _change(n: int, ev: dict) -> ChangeEvent:
@@ -139,15 +153,15 @@ class AdvancedIngest:
             kind = KIND_DIRS.get(folder.split("/")[-1], folder or "File")
             return ChangeEvent(cid, "git", ev.get("repo"), path, kind, file.rsplit(".", 1)[0], ev.get("field") or "(file)",
                                _s(ev.get("previous")), _s(ev.get("current")), ev.get("sha"), ev.get("author"), at,
-                               ev.get("message", ""), False, merged_at=at)
+                               ev.get("message", ""), bool(ev.get("is_emergency")), merged_at=at)
         if src == "gitops":
-            return ChangeEvent(cid, "gitops", ev.get("app"), None, "Application", ev.get("app", "?"), "sync.revision", None,
+            return ChangeEvent(cid, "gitops", ev.get("app"), None, "Application", ev.get("app") or ev.get("name", "?"), "sync.revision", None,
                                ev.get("revision"), ev.get("revision"), ev.get("initiated_by"), at,
                                f"{ev.get('controller')} {ev.get('event')} {ev.get('result', '')}".strip(), False, synced_at=at)
         if src == "k8s_audit":
             kind, _, name = str(ev.get("resource", "?/?")).partition("/")
-            return ChangeEvent(cid, "k8s_audit", None, None, kind.capitalize() if kind != "configmap" else "ConfigMap", name,
-                               ev.get("field") or f"(verb {ev.get('verb')})", _s(ev.get("previous")), _s(ev.get("current")),
+            return ChangeEvent(cid, "k8s_audit", None, None, {"destinationrule":"DestinationRule","virtualservice":"VirtualService","envoyfilter":"EnvoyFilter","configmap":"ConfigMap"}.get(kind,kind.capitalize()), name,
+                               ev.get("field") or f"(verb {ev.get('verb')})", _s(ev.get("previous")), _s(ev.get("current",ev.get("value"))),
                                None, ev.get("user"), at, f"{ev.get('verb')} {ev.get('resource')}", False)
         return ChangeEvent(cid, src, ev.get("provider"), None, "FeatureFlag", ev.get("flag", "?"), "state",
                            _s(ev.get("previous")), _s(ev.get("current")), None, ev.get("actor"), at,

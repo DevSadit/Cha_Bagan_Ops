@@ -15,6 +15,7 @@ EVENT_TYPES = {
     "blast_radius_computed", "fixture_loaded", "replay_completed", "config_reloaded",
     "approval_decided", "approval_refused", "plan_edited", "plan_superseded", "closure_refused", "autonomy_changed", "kill_switch_changed",
     "incident_resumed", "incident_reopened", "agent_step", "agent_run_started", "agent_run_finished",
+    "job_queued", "projection_checkpoint", "saga_step", "learning_recorded", "alert_changed",
 }
 
 

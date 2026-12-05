@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+- allowUiUpdates: false
+  name: Cha-Bagan
+  options:
+    path: /etc/grafana/provisioning/dashboards
+  type: file

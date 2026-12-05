@@ -53,6 +53,10 @@ def sample(cluster, incident, requests, metrics, cfg):
     if mode not in visible_mechanisms:
         explained = 0  # Excluded populations and unsupported causes cannot repair unrelated server failures.
     allowance = explained if removed else 0
+    constraints = (incident.get('advanced_analysis') or {}).get('independent_constraints', [])
+    if constraints:
+        allowance = 0
+        checks.append('Other independently changed pool limits remain active; recovery cannot be inferred from reverting only this field.')
     start = parse_ts(incident['window']['end'])
     end = start + (start - parse_ts(incident['window']['start']))
     obs = dict(id=oid, service=service, start=to_iso(start), end=to_iso(end), cause_removed=removed,

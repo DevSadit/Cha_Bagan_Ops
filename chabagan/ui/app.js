@@ -17,6 +17,7 @@ const n = (v) =>
     : Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 });
 let selected = null,
   reading = "part1";
+let activeReplay = null;
 
 const STEPS = [
   ["DETECTED", "Spotted"],
@@ -121,6 +122,13 @@ async function refreshList() {
   if ($("#f-sev").value) q.set("severity", $("#f-sev").value);
   if ($("#f-status").value) q.set("status", $("#f-status").value);
   const list = await api("/incidents?" + q);
+  if (activeReplay?.datasetId && !activeReplay.incidentId) {
+    const detected = list.find(i => i.dataset_id === activeReplay.datasetId);
+    if (detected) {
+      activeReplay.incidentId = detected.id;
+      select(detected.id);
+    }
+  }
   $("#inc-count").textContent = list.length ? `(${list.length})` : "";
   $("#incidents").innerHTML =
     list
@@ -171,26 +179,51 @@ async function refreshSide() {
       .join("") || `<span class="muted">none</span>`;
   document
     .querySelectorAll("#datasets button[data-ds]")
-    .forEach((b) => (b.onclick = () => replayDataset(b.dataset.ds)));
+    .forEach((b) => {
+      b.disabled = !!activeReplay;
+      b.onclick = () => replayDataset(b.dataset.ds);
+    });
 }
 
 async function replayDataset(id) {
-  $("#replay-msg").textContent = "Replaying…";
+  return startReplay(id);
+}
+
+async function waitJob(job, progress = () => {}) {
+  while (job.state === 'queued' || job.state === 'running') {
+    progress(job);
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    job = await api('/jobs/' + job.id);
+  }
+  if (job.state === 'failed') throw Object.assign(new Error(job.error?.message || 'Background job failed'), {body: job.error});
+  return job.result;
+}
+async function startReplay(datasetId = null, saved = null) {
+  if (activeReplay) return;
+  activeReplay = saved || { datasetId, started: Date.now(), incidentId: null };
+  $('#f-sev').value = ''; $('#f-status').value = '';
+  $('#btn-replay').disabled = $('#btn-load').disabled = true;
   try {
-    showReplay(
-      await api(
-        `/datasets/${id}/replay?actor=${encodeURIComponent(who().actor)}&role=${who().role}`,
-        { method: "POST" },
-      ),
-    );
+    const job = saved ? await api('/jobs/' + saved.jobId) : await api(datasetId ? `/datasets/${datasetId}/jobs/replay` : '/jobs/replay', {
+      method: 'POST', body: JSON.stringify(datasetId ? who() : {scenario: $('#scenario').value, reading, ...who()})});
+    activeReplay.datasetId = job.entity_id; activeReplay.jobId = job.id;
+    sessionStorage.setItem('replayJob', JSON.stringify(activeReplay));
+    showReplay(await waitJob(job, j => {
+      const seconds = Math.floor((Date.now()-activeReplay.started)/1000);
+      $('#replay-msg').textContent = `${j.state === 'queued' ? 'Queued for worker' : activeReplay.incidentId ? activeReplay.incidentId + ': investigating' : 'Checking data'} (${seconds}s). You can refresh this page; work continues.`;
+    }));
   } catch (e) {
-    $("#replay-msg").innerHTML = `<span class="bad">${esc(errText(e))}</span>`;
+    $('#replay-msg').innerHTML = `<span class="bad">${esc(errText(e))}</span>`;
+  } finally {
+    sessionStorage.removeItem('replayJob'); activeReplay = null;
+    $('#btn-replay').disabled = $('#btn-load').disabled = false;
+    refreshAll();
   }
 }
 function showReplay(r) {
   if (r.detected) {
     $("#replay-msg").innerHTML =
-      `<span class="ok">✓ Problem found after ${r.detection.detected_at_offset} seconds.</span>`;
+      `<span class="ok">✓ ${esc(r.incident_id)} ready. Problem detected at ${r.detection.detected_at_offset}s in the replayed data.</span>`;
     select(r.incident_id);
   } else {
     $("#replay-msg").innerHTML =
@@ -253,12 +286,16 @@ function renderInner(i) {
   const hurt = ind.error_rate > 1 - i.objective;
   const victim = a.caller && a.target && a.caller !== a.target;
   const attributed = a.status === "attributed" && c;
-  const lead = attributed
+  const investigating = !!i.analysis_pending;
+  const lead = investigating
+    ? `A problem has been detected. AI is investigating the cause. This page updates automatically.`
+    : attributed
     ? `${hurt ? `About <b>1 in ${one}</b> customer payments fail.` : "Customers are mostly fine."} The cause is a change to <b>${esc(c.object)}</b>${victim ? `, not ${esc(a.caller)}` : ""}.`
     : `${hurt ? `About <b>1 in ${one}</b> customer payments fail.` : "Customers are mostly fine."} The helper is <b>not sure</b> what caused it and is asking a human.`;
 
   $("#detail").innerHTML = `
   ${banners(i)}
+  ${advancedView(i)}
   <section class="head">
     <div class="title"><span class="badge ${esc(i.severity)}">${esc(i.severity)}</span><h1>${esc(i.title)}</h1>
       <span class="badge plain">Scenario ${esc(i.scenario)}${i.reading === "corrected" ? " · corrected data" : ""}</span></div>
@@ -279,7 +316,9 @@ function renderInner(i) {
     <div class="answer">
       <div class="q">2 · What broke?</div>
       ${
-        attributed
+        investigating
+          ? `<div class="a amber" style="font-size:20px">Investigating…</div><p>Reading logs, configuration changes and traces. Local AI can take a few minutes.</p>`
+          : attributed
           ? `
         <div class="a" style="font-size:20px">${esc(MODE_TEXT[a.failure_mode] || a.failure_mode)}</div>
         <div class="cause"><b>${esc(c.object)}</b><br>${esc(c.field.split(".").slice(-1)[0])}: ${esc(c.previous_value)} <span class="arrow">→ ${esc(c.current_value)}</span><br>
@@ -294,7 +333,7 @@ function renderInner(i) {
 
     <div class="answer">
       <div class="q">3 · How bad is it?</div>
-      <div class="a ${i.severity === "SEV-1" ? "red" : i.severity === "SEV-2" ? "amber" : "green"}">${esc(i.severity)}</div>
+      <div class="a ${i.severity === "SEV-1" ? "red" : i.severity === "SEV-2" ? "amber" : "green"}">${esc(i.severity || "Assessing…")}</div>
       <p>${esc(SEV_TEXT[i.severity] || "")}.</p>
       <p>${
         br.scope?.startsWith("replica:")
@@ -311,7 +350,7 @@ function renderInner(i) {
 
   <section class="card">
     <h2>In plain words</h2>
-    <div class="explain">${esc(i.narrative?.text)}</div>
+    <div class="explain">${investigating ? "Customer impact is measured above. The explanation will appear when the investigation finishes." : esc(i.narrative?.text)}</div>
     ${i.trace_interpretation ? `<details><summary>Trace ownership and uncertainty</summary><p>${esc(i.trace_interpretation.text)}</p><ul>${(i.trace_interpretation.unknowns || []).map(u => `<li>${esc(u)}</li>`).join('')}</ul></details>` : ''}
     ${(i.narrative?.unknowns || []).length ? `<div class="explain" style="margin-top:10px"><b>What we still don't know:</b><ul>${i.narrative.unknowns.map((u) => `<li>${esc(u)}</li>`).join("")}</ul></div>` : ""}
     ${i.intent ? `<p class="small"><b>Was the change on purpose?</b> ${esc({ deliberate_mitigation: "Yes, it was declared an emergency fix.", automated_rollout: "It was made by an automatic rollout.", likely_mistake: "Probably a mistake.", unclear: "Not clear. Ask the person who made it." }[i.intent.reading] || i.intent.reading)}</p>` : ""}
@@ -360,6 +399,10 @@ function renderInner(i) {
     .querySelectorAll("[data-d]")
     .forEach((b) => (b.onclick = () => decide(b.dataset.d)));
   $("#btn-correct").onclick = () => $("#correct-form").classList.toggle("hide");
+  if (investigating) {
+    document.querySelectorAll('[data-d], #btn-correct, #btn-agent, #rationale')
+      .forEach(b => { b.disabled = true; });
+  }
   wireFix(i);
   loadTrajectory(i.id);
 }
@@ -457,6 +500,8 @@ function stepCard(i, a) {
     <div class="why">${esc(a.safety_summary || "")}</div>
     ${a.approval?.actor ? `<div class="small muted">${esc(a.approval.decision)} by ${esc(a.approval.actor)} (${esc(a.approval.role)}): ${esc(a.approval.rationale)}</div>` : ""}
     ${a.outcome && st !== "proposed" ? `<div class="small muted">Result: ${esc(a.outcome.before ?? "")} → ${esc(a.outcome.after ?? a.outcome.escalated_to ?? "")}${a.outcome.note ? " · " + esc(a.outcome.note) : ""}</div>` : ""}
+    ${a.outcome?.saga ? `<details><summary>Local Git PR and Saga steps</summary><p>${esc(a.outcome.saga.pull_request)} ? commit ${esc(a.outcome.saga.revision)}</p><ol>${a.outcome.saga.steps.map(s => `<li>${esc(s.step)}: ${esc(s.status)}</li>`).join('')}</ol><p class="small">Real local Git commits; simulated PR review service and cluster sync.</p></details>` : ''}
+    ${a.tool === 'open_revert_pr' && i.history.some(e => e.event_type === 'saga_step' && e.data?.key === a.idempotency_key) ? `<p><a href="/sagas/${encodeURIComponent(a.idempotency_key)}" target="_blank" rel="noopener">Inspect persisted Saga and compensations</a></p>` : ''}
     <details class="small" data-k="g-${esc(a.id)}"><summary>Safety checks (${(a.safety?.decisions || []).length})</summary>${guardList(a.safety)}
       <div class="small muted">Undo: ${esc(a.reversibility?.how)} · Expected: ${esc(a.expected_effect)}</div></details>
     ${!causeConfirmed && ["held", "ready", "approved"].includes(st) ? `<div class="small muted">Confirm or correct the suggested cause above before approving or running this step.</div>` : ""}
@@ -595,7 +640,8 @@ function showErr(e, where = "#fix-msg") {
 
 async function act(path, body, method = "POST") {
   try {
-    const r = await api(path, { method, body: JSON.stringify(body) });
+    let r = await api(path, { method, body: JSON.stringify(body) });
+    if (r.id?.startsWith("JOB-")) r = await waitJob(r);
     const inc = r.incident || (r.id ? r : null);
     if (inc) render(inc);
     else select(selected);
@@ -612,6 +658,10 @@ async function act(path, body, method = "POST") {
 
 function wireFix(i) {
   const id = i.id;
+  if ($('#btn-learning')) $('#btn-learning').onclick = async () => {
+    try { const inc = await api(`/incidents/${id}/learning`, {method:'POST', body: JSON.stringify({...who(), label:$('#learning-label').value, rationale:$('#learning-lesson').value})}); render(inc); }
+    catch(e) { $('#learning-msg').textContent = errText(e); }
+  };
   const on = (sel, fn) => $(sel) && ($(sel).onclick = fn);
   on("#btn-plan", () => act(`/incidents/${id}/plans`, who()));
   on("#btn-verify", () => act(`/incidents/${id}/verification`, who()));
@@ -647,7 +697,7 @@ function wireFix(i) {
     (b) =>
       (b.onclick = () => {
         const a = i.plan.actions.find((z) => z.id === b.dataset.run);
-        act(`/incidents/${id}/actions`, {
+        act(`/incidents/${id}/jobs/actions`, {
           plan_id: i.plan.id,
           action_id: a.id,
           ...who(),
@@ -657,7 +707,7 @@ function wireFix(i) {
   );
   on("#btn-agent", async () => {
     try {
-      await api(`/incidents/${id}/agent/run`, { method: "POST", body: JSON.stringify({ adapter: $("#agent-adapter").value }) });
+      await api(`/incidents/${id}/jobs/agent`, { method: "POST", body: JSON.stringify({ adapter: $("#agent-adapter").value }) });
       watchAgent(id);
     } catch (e) {
       showErr(e);
@@ -792,7 +842,9 @@ function aiLine(ai) {
   if (!ai) return "";
   const m = Object.values(ai).filter(Boolean);
   if (m.some((x) => x.fell_back))
-    return "AI is offline right now, so fixed rules wrote this. It is marked for a human to check.";
+    return "The AI response could not be validated or completed. Rules supplied the fallback, and human review is required.";
+  if (m.length && m.every(x => x.cache_hit)) return 'Validated AI analysis reused for identical evidence and model configuration. No new inference was needed.';
+  if (m.every(x => x.adapter === 'rules')) return 'Deterministic rules analysis. Select the LLM adapter in configuration for semantic reasoning.';
   const model = m.find((x) => x.model)?.model;
   return `Written by the AI${model ? " (" + esc(model) + ")" : ""}. The numbers come from code, not the AI.`;
 }
@@ -850,23 +902,7 @@ document.querySelectorAll("#reading-seg button").forEach(
         .forEach((o) => o.classList.toggle("on", o === b));
     }),
 );
-$("#btn-replay").onclick = async () => {
-  $("#replay-msg").textContent = "Replaying…";
-  try {
-    showReplay(
-      await api("/replays", {
-        method: "POST",
-        body: JSON.stringify({
-          scenario: $("#scenario").value,
-          reading,
-          ...who(),
-        }),
-      }),
-    );
-  } catch (e) {
-    $("#replay-msg").innerHTML = `<span class="bad">${esc(errText(e))}</span>`;
-  }
-};
+$("#btn-replay").onclick = () => startReplay();
 $("#btn-load").onclick = async () => {
   try {
     const r = await api("/datasets", {
@@ -957,3 +993,56 @@ window.addEventListener(
     location.hash.length > 1 &&
     select(decodeURIComponent(location.hash.slice(1))),
 );
+
+async function refreshOperations() {
+  try {
+    const o = await api('/operations'), p = o.performance;
+    $('#operations').innerHTML = `<p><b>${o.worker_alive ? 'Worker connected' : 'Worker offline'}</b> ? ${o.depth} queued ? ${o.running} running</p>
+      <p>${p.requests} requests / 5 min ? p95 ${p.p95_ms == null ? 'n/a' : Math.round(p.p95_ms)+' ms'} ? success ${pct(p.success_ratio)}</p>
+      ${o.alerts.map(a => `<details><summary class="${a.state === 'firing' ? 'bad' : 'ok'}">${esc(a.name)}: ${a.state}</summary><p>${esc(a.condition)}</p><p>Clears: ${esc(a.recovery)}</p></details>`).join('')}
+      <p>Buffered telemetry batches: ${o.telemetry_outbox?.depth || 0}</p>
+      ${o.alerts.some(a => a.name === 'controller_reverted_action' && a.state === 'firing') ? '<button class="btn small" id="ack-controller">Record controller resolution</button>' : ''}
+      <p class="muted">${esc(p.measurement)}. OTel export ${p.otel_export_enabled ? 'enabled' : 'off'}.</p>`;
+    if ($('#ack-controller')) $('#ack-controller').onclick = async () => {
+      const rationale = window.prompt('Describe how controller ownership was resolved:')?.trim();
+      if (!rationale) return;
+      try { await api('/operations/acknowledge-controller',{method:'POST',body:JSON.stringify({...who(),rationale})}); refreshOperations(); }
+      catch(e) { $('#operations').textContent = errText(e); }
+    };
+  } catch (e) { $('#operations').textContent = errText(e); }
+}
+refreshOperations(); setInterval(refreshOperations, 10000);
+try { const saved = JSON.parse(sessionStorage.getItem('replayJob')); if (saved) startReplay(null, saved); } catch {}
+
+function advancedView(i) {
+  const h = i.slo_history, a = i.advanced_analysis;
+  return `<details class="card"><summary>History, evidence and learning</summary>
+    ${h ? `<p>${(h.observed_seconds/3600).toFixed(2)} hours retained ? coverage ${pct(h.coverage)} ? ${h.counter_resets.length} counter resets ? ${h.gaps.length} scrape gaps</p>
+      <p>Historical budget consumed: ${pct(h.historical_budget?.consumed_fraction)} (over the retained window, extrapolated request rate for the monthly denominator).</p>
+      <p>Occurrences SLI ${pct(h.occurrences.sli)} ? Timeslices SLI ${pct(h.timeslices.sli)} ? selected: ${esc(h.selected_method)}</p>
+      <h3>Latency by route</h3>${(h.latency_slis || []).map(r => `<p>${esc(r.route)}: ${pct(r.sli)} within ${r.threshold_ms} ms (target ${pct(r.objective)})</p>`).join('')}
+      <h3>Merchant impact</h3>${h.merchant_slis.map(r => `<p>${esc(r.merchant)}: ${r.errors}/${r.total} failures ${r.low_traffic ? '(too little traffic to evaluate)' : r.firing ? '(objective breached)' : ''}</p>`).join('')}
+      <details><summary>Gap and counter-reset evidence</summary><pre>${esc(JSON.stringify({gaps:h.gaps,resets:h.counter_resets}, null, 2))}</pre></details>` : '<p>Short fixture: long windows are estimated as disclosed in the burn table.</p>'}
+    ${a ? `<h3>Candidate changes</h3><table><tr><th>Object</th><th>Source / author</th><th>Finding</th></tr>${a.ranked_candidates.map(c => `<tr><td>${esc(c.object)}<br>${esc(c.field)}</td><td>${esc(c.source)}<br>${esc(c.author)}</td><td>${esc(c.assessment)}: ${esc(c.reason)}</td></tr>`).join('')}</table>
+      ${a.dependencies.map(d => `<p>${esc(d.service)} ? ${esc(d.dependency)}: ${esc(d.finding)}</p>`).join('')}
+      ${a.recovery.cause_removed ? `<p><b>Cause removed: yes. Symptoms resolved: ${a.recovery.symptom_resolved ? 'yes' : 'no'}.</b></p>${a.recovery.next_step ? `<p class="flag">Held: ${esc(a.recovery.next_step.reason)}</p>` : ''}` : ''}
+      <details><summary>Reporter ? flag and change provenance</summary><pre>${esc(JSON.stringify(a, null, 2))}</pre></details>` : ''}
+    ${(i.prior_lessons || []).map(l => `<p class="flag">Prior review ${esc(l.incident)} (${esc(l.label)}): ${esc(l.lesson)}</p>`).join('')}
+    <p><a href="/incidents/${encodeURIComponent(i.id)}/postmortem" target="_blank" rel="noopener">Open postmortem JSON</a> ? <a href="/learning/calibration" target="_blank" rel="noopener">Review calibration counts</a></p>
+    <label>Review outcome <select id="learning-label"><option>correct</option><option>incorrect</option><option>insufficient</option></select></label>
+    <input id="learning-lesson" placeholder="What should we learn from this incident?">
+    <button class="btn" id="btn-learning">Save lesson</button><div id="learning-msg"></div>
+    ${i.learning ? `<p>Saved: ${esc(i.learning.label)} ? ${esc(i.learning.lesson)}</p>` : ''}
+  </details>`;
+}
+
+$('#btn-live').onclick = async () => {
+  $('#btn-live').disabled = true;
+  $('#live-msg').textContent = 'Querying telemetry backends...';
+  try {
+    const r = await api('/live/capture',{method:'POST',body:JSON.stringify({...who(),service:'payments-api',history_hours:72})});
+    $('#live-msg').textContent = r.gaps.length ? r.gaps.join('; ') : 'Snapshot captured. Investigating...';
+    await startReplay(null,{datasetId:r.dataset_id,jobId:r.job.id,started:Date.now(),incidentId:null});
+  } catch(e) { $('#live-msg').textContent = errText(e); }
+  finally { $('#btn-live').disabled = false; }
+};

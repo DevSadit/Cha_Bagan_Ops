@@ -7,7 +7,7 @@ field and value, the engine declines, says what is missing, and uses "correlated
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from typing import Any
 
@@ -244,7 +244,7 @@ def _expand_platform_actions(inp: AttributionInput) -> list[ChangeEvent]:
     if att and att.get("target"):
         kind, _, name = att["target"].partition("/")
         prior = [c for c in inp.changes if c.object_kind == kind and c.object_name == name]
-        prior.sort(key=lambda c: c.committed_at or datetime.min)
+        prior.sort(key=lambda c: c.committed_at.timestamp() if c.committed_at else float("-inf"))
         last = prior[-1] if prior else None
         from .timeutil import parse_ts
         out.append(ChangeEvent(
@@ -299,9 +299,16 @@ def rank_candidates(inp: AttributionInput, mode: FailureMode, target: str | None
     for c in pool:
         by_key[(c.object_ref, c.field)].append(c)
     for key, group in by_key.items():
-        group.sort(key=lambda c: c.committed_at or datetime.min)
+        group.sort(key=lambda c: c.committed_at.timestamp() if c.committed_at else float("-inf"))
         latest = group[-1]
-        for older in group[:-1]:
+        syncs = [sync for sync in inp.changes if sync.source == 'gitops' and sync.commit_sha and sync.committed_at
+                 and latest.committed_at and sync.committed_at > latest.committed_at
+                 and any(term in sync.message.lower() for term in ('succeeded','drift corrected'))]
+        for sync in sorted(syncs,key=lambda item:item.committed_at):
+            applied = next((revision for revision in group if revision.commit_sha == sync.commit_sha), None)
+            if applied:
+                latest = replace(applied,synced_at=sync.committed_at)
+        for older in (revision for revision in group if revision.id != latest.id):
             ruled.append({"alternative": f"{older.object_ref} {older.field} {older.previous_value} -> {older.current_value} "
                                          f"({older.commit_sha or older.id}, {to_iso(older.committed_at)})",
                           "reason": f"older revision on the same object: superseded by {latest.commit_sha or latest.id} "
@@ -320,7 +327,8 @@ def rank_candidates(inp: AttributionInput, mode: FailureMode, target: str | None
         if mode in (FailureMode.HOST_EJECTION, FailureMode.UPSTREAM_DOWN):
             crash_logs = [lg for lg in inp.logs if (lg.level in ("fatal", "error") or "panic" in lg.message.lower())
                           and leaf(c.field) in lg.message and f"={c.current_value}" in lg.message.replace(" ", "")]
-            if not crash_logs and is_lower(c.current_value, c.previous_value) is False:
+            ejection_cap_increased = mode == FailureMode.HOST_EJECTION and c.field.endswith('maxEjectionPercent') and is_lower(c.current_value,c.previous_value) is False
+            if not crash_logs and is_lower(c.current_value, c.previous_value) is False and not ejection_cap_increased:
                 ruled.append({"alternative": f"{c.object_ref} {c.field} {c.previous_value} -> {c.current_value} ({c.commit_sha or c.id})",
                               "reason": f"raised the value to {c.current_value}; no crash or ejection evidence references this value",
                               "evidence": [c.id]})
@@ -388,6 +396,9 @@ def attribute(inp: AttributionInput) -> AttributionResult:
     for k in ("metric", "log", "span"):
         if k not in kinds:
             res.missing.append(f"no {k} evidence for this mechanism")
+    if res.cause and res.cause.get('source') in ('git','gitops','k8s_audit','feature_flag') and (
+            res.cause.get('previous_value') is None or res.cause.get('current_value') is None):
+        res.missing.append('Exact before/after values are missing; a correlated patch is not a proven causal field change')
     if res.cause and not res.missing:
         res.status, res.statement = "attributed", "caused by"
     elif res.cause:
@@ -514,7 +525,9 @@ def _pick_log_and_span(res: AttributionResult, inp: AttributionInput, mode: Fail
 
 
 def _cause_dict(c: ChangeEvent, related: list[ChangeEvent], inp: AttributionInput) -> dict:
+    provenance = next((p for p in inp.context.get('change_provenance', []) if p.get('sha') == c.commit_sha and p.get('field') == c.field), {}) if c.commit_sha else {}
     return {
+        'merged_by':provenance.get('merged_by'), 'signed':provenance.get('signed'),
         "object_kind": c.object_kind, "object_name": c.object_name, "object": c.object_ref, "field": c.field,
         "previous_value": c.previous_value, "current_value": c.current_value, "change_event": c.commit_sha or c.id,
         "change_id": c.id, "source": c.source, "repository": c.repository, "path": c.path, "commit_sha": c.commit_sha,

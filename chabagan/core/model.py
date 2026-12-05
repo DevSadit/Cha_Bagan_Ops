@@ -41,6 +41,17 @@ class MetricSeries:
 
 
 @dataclass(frozen=True)
+class CounterSeries:
+    id: str
+    name: str
+    labels: dict[str, str]
+    start: datetime
+    step_seconds: int
+    values: list[float | None]
+    kind: str = 'counter'
+
+
+@dataclass(frozen=True)
 class LogLine:
     id: str
     timestamp: datetime

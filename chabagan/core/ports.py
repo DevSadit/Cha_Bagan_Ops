@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
 
-from .model import ChangeEvent, Dataset, LogLine, MetricSeries, RequestObservation, TraceSpan
+from .model import ChangeEvent, CounterSeries, Dataset, LogLine, MetricSeries, RequestObservation, TraceSpan
 
 
 # ------------------------------------------------------------------ telemetry
@@ -21,6 +21,7 @@ class RequestQuery(Protocol):
 
 class MetricsQuery(Protocol):
     def series(self, dataset_id: str, name: str | None = None) -> list[MetricSeries]: ...
+    def counters(self, dataset_id: str) -> list[CounterSeries]: ...
 
 
 class LogQuery(Protocol):
@@ -43,6 +44,7 @@ class FixtureBundle:
     logs: list[LogLine]
     spans: list[TraceSpan]
     changes: list[ChangeEvent]
+    counters: list[CounterSeries] = field(default_factory=list)
 
 
 class IdempotencyConflict(Exception):
@@ -92,6 +94,8 @@ class ReasoningMeta:
     rejected: list[str] = field(default_factory=list)   # guardrail rejections of model output
     tokens: int = 0
     output_id: str | None = None       # fault adapter: which recorded output was replayed
+    call_id: str | None = None         # shared semantic call; its usage is charged only once
+    cache_hit: bool = False
 
 
 class Reasoning(Protocol):
@@ -146,3 +150,7 @@ class Remediation(Protocol):
     def live_value(self, target: str, field: str | None, scope: str | None = None) -> str | None: ...
     def effects(self, key: str | None = None) -> list[dict]: ...
     def observe_after(self, incident: dict, requests: list, metrics: list, cfg: Any) -> dict: ...
+
+
+class Observer(Protocol):
+    def record(self, operation: str, duration_ms: float, ok: bool = True, attributes: dict | None = None) -> None: ...

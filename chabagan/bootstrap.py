@@ -11,12 +11,16 @@ from .adapters.infra import ConfigSource, InAppNotifier, ReplayClock, SystemCloc
 from .adapters.reasoning.fault import FaultReasoning
 from .adapters.reasoning.llm import FallbackReasoning, LlmReasoning
 from .adapters.reasoning.rules import RulesReasoning
+from .adapters.reasoning.cache import CachedReasoning
 from .adapters.resilience import CircuitBreaker
-from .adapters.simulated_cluster import SimulatedCluster
+from .adapters.gitops import GitOpsCluster
 from .adapters.sqlite_store import SqliteStore, StoreTelemetry
 from .core.commands import IncidentService
 from .core.pipeline import Ports
 from .worker.runner import AgentRunner
+from .adapters.jobs import JobQueue
+from .adapters.telemetry_outbox import TelemetryOutbox
+from .adapters.observability import Observability, ObservedReasoning
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -30,6 +34,9 @@ class App:
     breaker: CircuitBreaker | None
     adapters: dict[str, str]
     runner: AgentRunner
+    jobs: JobQueue
+    observability: Observability
+    telemetry_outbox: TelemetryOutbox
 
 
 def build(root: Path = ROOT, db_path: str | None = None) -> App:
@@ -61,11 +68,15 @@ def build(root: Path = ROOT, db_path: str | None = None) -> App:
                 timeout=float(os.environ.get('LLM_TIMEOUT_SECONDS', llm_cfg.get("timeout_seconds", 20))), breaker=breaker,
                 planner_model=os.environ.get('LLM_PLANNER_MODEL') or None)
         reasoning = FallbackReasoning(primary, rules, breaker)
+        if kind == 'llm' and os.environ.get('LLM_CACHE', 'true').lower() == 'true':
+            reasoning = CachedReasoning(reasoning, store)
 
-    ports = Ports(telemetry, telemetry, telemetry, telemetry, telemetry, reasoning)
+    observability = Observability(store)
+    reasoning = ObservedReasoning(reasoning, observability)
+    ports = Ports(telemetry, telemetry, telemetry, telemetry, telemetry, reasoning, observability)
     notifier = InAppNotifier()
     clock = ReplayClock() if ad.get("clock", "replay") == "replay" else SystemClock()
-    remediation = SimulatedCluster(db)
+    remediation = GitOpsCluster(store)
     svc = IncidentService(store, FixtureIngest(Path(os.environ.get("FIXTURES_DIR") or root / "fixtures")), ports, clock, SystemClock(), notifier, cfg.slo,
                           remediation, cfg.agent_config)
     fault_file = root / rcfg.get("fault_file", "fixtures/agentic/llm-faults.json")
@@ -78,4 +89,4 @@ def build(root: Path = ROOT, db_path: str | None = None) -> App:
         names["reasoning"] += f" [{os.environ.get('LLM_PROVIDER', llm_cfg.get('provider', 'ollama'))}: {os.environ.get('LLM_MODEL') or 'no model set'}]"
         if os.environ.get('LLM_PLANNER_MODEL'):
             names['reasoning'] += f" [planner: {os.environ['LLM_PLANNER_MODEL']}]"
-    return App(svc, store, cfg, notifier, breaker, names, runner)
+    return App(svc, store, cfg, notifier, breaker, names, runner, JobQueue(store), observability, TelemetryOutbox(store, os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT")))

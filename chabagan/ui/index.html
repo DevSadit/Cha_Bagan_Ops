@@ -46,6 +46,8 @@
       <div id="budget"></div>
     </section>
 
+    <details class="box"><summary>Platform health and alerts</summary><div id="operations" class="small">Loading...</div></details>
+
     <details class="box settings">
       <summary>Settings</summary>
       <div id="slo-cfg" class="small muted"></div>
@@ -59,6 +61,11 @@
       </div>
       <button id="btn-reload" class="link">Reload config file</button>
       <div id="cfg-msg" class="msg"></div>
+      <p><a href="/slo/export">Export Prometheus SLO rules</a></p>
+      <details><summary>Capture live telemetry</summary>
+        <p class="small">Requires the telemetry Docker profile and matching service labels. This reads Prometheus, Loki and Tempo.</p>
+        <button class="btn" id="btn-live">Capture payments-api</button><div id="live-msg" class="msg"></div>
+      </details>
       <details class="small"><summary>Loaded data sets</summary><div id="datasets"></div></details>
       <label class="small">Filter incidents</label>
       <div class="row">
